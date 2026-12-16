@@ -199,11 +199,11 @@ function mapAppearance(row: DbAppearanceRow | null, profileId: string): Appearan
 
 export type PublicShopResult =
   | {
-      status: "ok";
-      profile: ShopProfile;
-      links: LinkItem[];
-      appearance: AppearanceSettings;
-    }
+    status: "ok";
+    profile: ShopProfile;
+    links: LinkItem[];
+    appearance: AppearanceSettings;
+  }
   | { status: "unconfigured"; error: string }
   | { status: "empty" }
   | { status: "error"; error: string };
@@ -279,7 +279,7 @@ export async function getAdminDashboardData(supabase: SupabaseClient): Promise<{
   appearance: AppearanceSettings;
   analytics: AnalyticsData;
 }> {
-  let { data: profileRow, error: profileError } = await supabase
+  const { data: profileRow, error: profileError } = await supabase
     .from("profiles")
     .select("*")
     .order("created_at", { ascending: true })
