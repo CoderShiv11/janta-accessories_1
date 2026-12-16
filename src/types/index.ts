@@ -1,0 +1,137 @@
+export type PlatformType =
+  | "whatsapp"
+  | "instagram"
+  | "facebook"
+  | "youtube"
+  | "google-reviews"
+  | "google-maps"
+  | "website"
+  | "telegram"
+  | "phone"
+  | "email"
+  | "twitter"
+  | "linkedin"
+  | "custom";
+
+export interface LinkItem {
+  id: string;
+  profileId: string;
+  title: string;
+  url: string;
+  platform: PlatformType;
+  icon: string;
+  description: string;
+  enabled: boolean;
+  order: number;
+  customBgColor?: string;
+  customTextColor?: string;
+  featured?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopProfile {
+  id: string;
+  shopName: string;
+  username: string;
+  tagline: string;
+  description: string;
+  address: string;
+  profileImage: string;
+  coverImage: string;
+  showCoverImage: boolean;
+  phone: string;
+  whatsappNumber: string;
+  email: string;
+  instagramUsername: string;
+  businessHours: string;
+  category: string;
+  verifiedBadge: boolean;
+  isPublished: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type ThemeId =
+  | "minimal-white"
+  | "dark-premium"
+  | "glassmorphism"
+  | "gradient-modern"
+  | "business-professional"
+  | "neon-modern"
+  | "soft-pastel"
+  | "black-gold";
+
+export type BackgroundType = "solid" | "gradient" | "image";
+export type ButtonRadius = "none" | "sm" | "md" | "lg" | "full";
+export type ButtonShadow = "none" | "soft" | "medium" | "glow" | "hard";
+export type FontStyle = "sans" | "jakarta" | "playfair" | "space" | "mono";
+export type ProfileShape = "circle" | "rounded" | "square";
+export type AnimationStyle = "none" | "fade" | "slide" | "pop";
+
+export interface AppearanceSettings {
+  id?: string;
+  profileId?: string;
+  themeId: ThemeId;
+  backgroundType: BackgroundType;
+  backgroundColor: string;
+  backgroundGradient: string;
+  backgroundImage: string;
+  backgroundOverlayOpacity: number;
+  buttonBgColor: string;
+  buttonTextColor: string;
+  buttonBorderColor: string;
+  buttonRadius: ButtonRadius;
+  buttonShadow: ButtonShadow;
+  textColor: string;
+  mutedTextColor: string;
+  accentColor: string;
+  cardBgColor: string;
+  fontStyle: FontStyle;
+  profileShape: ProfileShape;
+  animationStyle: AnimationStyle;
+}
+
+export interface ClickEvent {
+  id: string;
+  linkId: string;
+  linkTitle: string;
+  platform: PlatformType;
+  timestamp: string;
+}
+
+export interface AnalyticsData {
+  totalClicks: number;
+  clicksByLink: Record<string, number>;
+  history: ClickEvent[];
+}
+
+export interface LinkInput {
+  title: string;
+  url: string;
+  platform: PlatformType;
+  description: string;
+  enabled: boolean;
+  customBgColor?: string;
+  customTextColor?: string;
+  featured?: boolean;
+}
+
+export interface SmartLinkStore {
+  version: number;
+  profile: ShopProfile;
+  links: LinkItem[];
+  appearance: AppearanceSettings;
+  analytics: AnalyticsData;
+  settings: {
+    adminPassword: string;
+  };
+}
+
+export type AdminTab =
+  | "dashboard"
+  | "profile"
+  | "links"
+  | "appearance"
+  | "preview"
+  | "settings";
