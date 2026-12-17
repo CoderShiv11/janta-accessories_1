@@ -4,37 +4,43 @@ import React, { useEffect, useState } from "react";
 import { isSafeImageSource } from "@/lib/url";
 
 interface SafeImageProps {
-  src: string;
-  alt: string;
+  src?: string | null;
+  alt?: string | null;
   className?: string;
-  fallbackText?: string;
+  fallbackText?: string | null;
   fallbackClassName?: string;
   fallbackIcon?: React.ReactNode;
 }
 
 export function SafeImage({
-  src,
-  alt,
+  src = "",
+  alt = "Image",
   className = "",
   fallbackText = "OS",
   fallbackClassName = "",
   fallbackIcon,
 }: SafeImageProps) {
   const [hasError, setHasError] = useState(false);
-  const validSrc = isSafeImageSource(src);
+  const safeSrc = typeof src === "string" ? src : "";
+  const safeAlt = typeof alt === "string" && alt.trim() ? alt : "Image";
+  const safeFallback =
+    typeof fallbackText === "string" && fallbackText.trim()
+      ? fallbackText.trim()
+      : "OS";
+  const validSrc = isSafeImageSource(safeSrc);
 
   useEffect(() => {
     setHasError(false);
-  }, [src]);
+  }, [safeSrc]);
 
   if (!validSrc || hasError) {
     return (
       <div
         role="img"
-        aria-label={alt}
+        aria-label={safeAlt}
         className={`flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-amber-300 font-bold select-none ${fallbackClassName} ${className}`}
       >
-        {fallbackIcon ?? <span>{fallbackText.slice(0, 2).toUpperCase()}</span>}
+        {fallbackIcon ?? <span>{safeFallback.slice(0, 2).toUpperCase()}</span>}
       </div>
     );
   }
@@ -42,8 +48,8 @@ export function SafeImage({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
-      alt={alt}
+      src={safeSrc}
+      alt={safeAlt}
       loading="lazy"
       decoding="async"
       onError={() => setHasError(true)}

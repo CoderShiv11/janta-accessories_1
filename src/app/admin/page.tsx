@@ -5,6 +5,8 @@ import { PLATFORM_BRANDING } from "@/lib/branding";
 import { getAdminConsoleData } from "@/lib/supabase-data";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: `Admin Console | ${PLATFORM_BRANDING.name}`,
   description: `${PLATFORM_BRANDING.name} (${PLATFORM_BRANDING.identity}) — Manage shops, independent administrators, smart links, appearance themes, and analytics.`,

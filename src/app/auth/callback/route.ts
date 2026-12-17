@@ -32,7 +32,16 @@ export async function GET(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => {
-            redirectSuccess.cookies.set(name, value, options);
+            const sessionOpts =
+              options.maxAge === 0
+                ? options
+                : (() => {
+                    const copy = { ...options };
+                    delete copy.maxAge;
+                    delete copy.expires;
+                    return copy;
+                  })();
+            redirectSuccess.cookies.set(name, value, sessionOpts);
           });
         },
       },

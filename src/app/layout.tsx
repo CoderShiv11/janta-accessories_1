@@ -6,6 +6,10 @@ import { PLATFORM_BRANDING } from "@/lib/branding";
 export const metadata: Metadata = {
   title: `${PLATFORM_BRANDING.name} | ${PLATFORM_BRANDING.identity}`,
   description: `${PLATFORM_BRANDING.tagline} Multi-tenant shop management and smart storefront platform by ${PLATFORM_BRANDING.owner}.`,
+  icons: {
+    icon: PLATFORM_BRANDING.logoPath,
+    apple: PLATFORM_BRANDING.logoPath,
+  },
 };
 
 export default function RootLayout({

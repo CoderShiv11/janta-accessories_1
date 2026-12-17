@@ -8,6 +8,18 @@ const PUBLIC_ADMIN_AUTH_ROUTES = new Set([
   "/admin/reset-password",
 ]);
 
+function toSessionCookieOptions<T extends { maxAge?: number; expires?: Date }>(
+  options: T
+): T {
+  if (options.maxAge === 0) {
+    return options;
+  }
+  const rest = { ...options };
+  delete rest.maxAge;
+  delete rest.expires;
+  return rest;
+}
+
 function redirectWithSessionCookies(
   url: URL,
   sourceResponse: NextResponse
@@ -16,6 +28,10 @@ function redirectWithSessionCookies(
   for (const cookie of sourceResponse.cookies.getAll()) {
     redirectResponse.cookies.set(cookie);
   }
+  redirectResponse.headers.set(
+    "Cache-Control",
+    "private, no-cache, no-store, must-revalidate, max-age=0"
+  );
   return redirectResponse;
 }
 
@@ -26,6 +42,13 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isProtectedAdminRoute =
     pathname.startsWith("/admin") && !PUBLIC_ADMIN_AUTH_ROUTES.has(pathname);
+
+  if (pathname.startsWith("/admin")) {
+    supabaseResponse.headers.set(
+      "Cache-Control",
+      "private, no-cache, no-store, must-revalidate, max-age=0"
+    );
+  }
 
   if (!cfg) {
     if (isProtectedAdminRoute) {
@@ -42,13 +65,26 @@ export async function updateSession(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
         supabaseResponse = NextResponse.next({ request });
+        if (pathname.startsWith("/admin")) {
+          supabaseResponse.headers.set(
+            "Cache-Control",
+            "private, no-cache, no-store, must-revalidate, max-age=0"
+          );
+        }
+        Object.entries(headers).forEach(([key, value]) => {
+          supabaseResponse.headers.set(key, value);
+        });
         cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
+          supabaseResponse.cookies.set(
+            name,
+            value,
+            toSessionCookieOptions(options)
+          )
         );
       },
     },

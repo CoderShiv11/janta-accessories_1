@@ -22,6 +22,7 @@ import { useToast } from "@/context/ToastContext";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { Switch } from "@/components/ui/Switch";
 import { LivePhonePreview } from "./LivePhonePreview";
+import { ShopDirectoryPanel } from "./ShopDirectoryPanel";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
@@ -34,6 +35,11 @@ const ALLOWED_TYPES = new Set([
 
 interface ProfileSectionProps {
   profile: ShopProfile;
+  shops?: ShopProfile[];
+  isPlatformOwner?: boolean;
+  onSelectShop?: (shopId: string) => void;
+  onToggleShopStatus?: (shopId: string, isPublished: boolean) => Promise<void>;
+  onDeleteShop?: (shopId: string) => Promise<void>;
   links: LinkItem[];
   appearance: AppearanceSettings;
   onSaveProfile: (
@@ -43,8 +49,35 @@ interface ProfileSectionProps {
   onUnauthorized: () => void;
 }
 
+function normalizeProfile(p: ShopProfile): ShopProfile {
+  return {
+    ...p,
+    shopName: p.shopName ?? "",
+    username: p.username ?? "",
+    tagline: p.tagline ?? "",
+    description: p.description ?? "",
+    address: p.address ?? "",
+    profileImage: p.profileImage ?? "",
+    coverImage: p.coverImage ?? "",
+    showCoverImage: Boolean(p.showCoverImage),
+    phone: p.phone ?? "",
+    whatsappNumber: p.whatsappNumber ?? "",
+    email: p.email ?? "",
+    instagramUsername: p.instagramUsername ?? "",
+    businessHours: p.businessHours ?? "",
+    category: p.category ?? "",
+    verifiedBadge: Boolean(p.verifiedBadge),
+    isPublished: p.isPublished !== false,
+  };
+}
+
 export function ProfileSection({
   profile,
+  shops = [],
+  isPlatformOwner = false,
+  onSelectShop,
+  onToggleShopStatus,
+  onDeleteShop,
   links,
   appearance,
   onSaveProfile,
@@ -55,17 +88,19 @@ export function ProfileSection({
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [draft, setDraft] = useState<ShopProfile>(profile);
+  const normalizedProfile = normalizeProfile(profile);
+  const [draft, setDraft] = useState<ShopProfile>(() => normalizedProfile);
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState<
     "avatar" | "cover" | null
   >(null);
 
   useEffect(() => {
-    setDraft(profile);
+    setDraft(normalizeProfile(profile));
   }, [profile]);
 
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(profile);
+  const isDirty =
+    JSON.stringify(draft) !== JSON.stringify(normalizedProfile);
 
   const updateDraft = (partial: Partial<ShopProfile>) => {
     setDraft((prev) => ({ ...prev, ...partial }));
@@ -73,7 +108,7 @@ export function ProfileSection({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.shopName.trim()) {
+    if (!(draft.shopName ?? "").trim()) {
       showToast("Shop name is required", "error");
       return;
     }
@@ -210,8 +245,26 @@ export function ProfileSection({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[1fr_380px]">
-      <form onSubmit={handleSave} className="space-y-6">
+    <div className="space-y-6">
+      {/* All Shop Profiles Directory */}
+      {shops.length > 0 &&
+        onSelectShop &&
+        onToggleShopStatus &&
+        onDeleteShop && (
+          <ShopDirectoryPanel
+            shops={shops}
+            activeShopId={profile.id}
+            isPlatformOwner={isPlatformOwner}
+            onSelectShop={onSelectShop}
+            onToggleShopStatus={onToggleShopStatus}
+            onDeleteShop={onDeleteShop}
+            title="All Shop Profiles"
+            subtitle="Select any shop to view/edit its profile, turn its public page On/Off, or delete it."
+          />
+        )}
+
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[1fr_380px]">
+        <form onSubmit={handleSave} className="space-y-6">
         {/* Identity Card */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
@@ -451,7 +504,7 @@ export function ProfileSection({
                   </button>
                 )}
               </div>
-              {draft.profileImage.trim() &&
+              {(draft.profileImage ?? "").trim() &&
                 !isSafeImageSource(draft.profileImage) && (
                   <p className="text-xs text-amber-600">
                     Enter a valid http(s) image URL or upload an image file.
@@ -660,6 +713,7 @@ export function ProfileSection({
           links={links}
           appearance={appearance}
         />
+      </div>
       </div>
     </div>
   );

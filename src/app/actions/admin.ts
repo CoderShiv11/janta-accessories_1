@@ -297,6 +297,46 @@ export async function createShopAction(
   }
 }
 
+export async function toggleShopPublishedAction(
+  profileId: string,
+  isPublished: boolean
+): Promise<ActionResult<ShopProfile>> {
+  try {
+    if (!UUID_REGEX.test(profileId)) {
+      return { ok: false, error: "Invalid shop identifier." };
+    }
+
+    const { supabase } = await requirePlatformOwner();
+
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ is_published: Boolean(isPublished) })
+      .eq("id", profileId)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error: error?.message ?? "Could not update shop status.",
+      };
+    }
+
+    revalidatePath("/");
+    if (data.username) {
+      revalidatePath(`/${data.username}`);
+    }
+    revalidatePath("/admin");
+
+    return {
+      ok: true,
+      data: mapProfileRow(data),
+    };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
+}
+
 export async function deleteShopAction(
   profileId: string
 ): Promise<ActionResult> {

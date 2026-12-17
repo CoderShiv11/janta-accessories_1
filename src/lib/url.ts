@@ -1,6 +1,7 @@
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "tel:", "mailto:"]);
 
-export function normalizeUrlInput(raw: string): string {
+export function normalizeUrlInput(raw: string | null | undefined): string {
+  if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   if (!trimmed) return "";
 
@@ -28,11 +29,14 @@ export function normalizeUrlInput(raw: string): string {
   return trimmed;
 }
 
-export function validateLinkUrl(raw: string): {
+export function validateLinkUrl(raw: string | null | undefined): {
   valid: boolean;
   normalized: string;
   error?: string;
 } {
+  if (typeof raw !== "string") {
+    return { valid: false, normalized: "", error: "URL is required." };
+  }
   const trimmed = raw.trim();
   if (!trimmed) {
     return { valid: false, normalized: "", error: "URL is required." };
@@ -90,12 +94,13 @@ export function validateLinkUrl(raw: string): {
   }
 }
 
-export function getSafeExternalHref(raw: string): string {
+export function getSafeExternalHref(raw: string | null | undefined): string {
   const result = validateLinkUrl(raw);
   return result.valid ? result.normalized : "#";
 }
 
-export function isHttpProtocol(raw: string): boolean {
+export function isHttpProtocol(raw: string | null | undefined): boolean {
+  if (typeof raw !== "string") return false;
   try {
     const parsed = new URL(raw);
     return parsed.protocol === "http:" || parsed.protocol === "https:";

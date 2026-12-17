@@ -15,6 +15,7 @@ import {
 import { PLATFORM_BRANDING } from "@/lib/branding";
 import { useToast } from "@/context/ToastContext";
 import { getThemePresetById } from "@/lib/themes";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AdminSidebar } from "./AdminSidebar";
 import { DashboardSection } from "./DashboardSection";
 import { ProfileSection } from "./ProfileSection";
@@ -35,6 +36,7 @@ import {
   reorderLinksAction,
   resetAnalyticsAction,
   toggleLinkAction,
+  toggleShopPublishedAction,
   updateAppearanceAction,
   updateLinkAction,
   updateProfileAction,
@@ -133,15 +135,41 @@ export function AdminDashboardClient({
     return res;
   };
 
-  const handleDeleteShop = async () => {
-    if (!activeShop) return;
-    const targetId = activeShop.profile.id;
+  const handleToggleShopStatus = async (
+    shopId: string,
+    isPublished: boolean
+  ) => {
+    const res = await toggleShopPublishedAction(shopId, isPublished);
+    if (res.ok) {
+      setShops((prev) =>
+        prev.map((s) =>
+          s.profile.id === shopId
+            ? { ...s, profile: { ...s.profile, ...res.data } }
+            : s
+        )
+      );
+      showToast(
+        isPublished ? "Shop is now Live" : "Shop suspended (Off)",
+        "info"
+      );
+    } else if (res.unauthorized) {
+      window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Could not update shop status", "error", res.error);
+    }
+  };
+
+  const handleDeleteShop = async (shopId?: string) => {
+    const targetId = shopId ?? activeShop?.profile.id;
+    if (!targetId) return;
     const res = await deleteShopAction(targetId);
     if (res.ok) {
       const remaining = shops.filter((s) => s.profile.id !== targetId);
       setShops(remaining);
-      setSelectedShopId(remaining[0]?.profile.id ?? "");
-      setActiveTab("dashboard");
+      if (selectedShopId === targetId || !selectedShopId) {
+        setSelectedShopId(remaining[0]?.profile.id ?? "");
+        setActiveTab("dashboard");
+      }
       showToast("Shop deleted", "info");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
@@ -455,10 +483,18 @@ export function AdminDashboardClient({
               )}
             </div>
           ) : (
-            <>
+            <ErrorBoundary key={activeShop.profile.id} sectionName={headerInfo.title}>
               {activeTab === "dashboard" && (
                 <DashboardSection
                   profile={activeShop.profile}
+                  shops={shops.map((s) => s.profile)}
+                  isPlatformOwner={isPlatformOwner}
+                  onSelectShop={(id) => {
+                    setSelectedShopId(id);
+                    setEditingLink(null);
+                  }}
+                  onToggleShopStatus={handleToggleShopStatus}
+                  onDeleteShop={handleDeleteShop}
                   links={activeShop.links}
                   analytics={activeShop.analytics}
                   onNavigate={setActiveTab}
@@ -469,6 +505,14 @@ export function AdminDashboardClient({
               {activeTab === "profile" && (
                 <ProfileSection
                   profile={activeShop.profile}
+                  shops={shops.map((s) => s.profile)}
+                  isPlatformOwner={isPlatformOwner}
+                  onSelectShop={(id) => {
+                    setSelectedShopId(id);
+                    setEditingLink(null);
+                  }}
+                  onToggleShopStatus={handleToggleShopStatus}
+                  onDeleteShop={handleDeleteShop}
                   links={activeShop.links}
                   appearance={activeShop.appearance}
                   onSaveProfile={handleUpdateProfile}
@@ -535,10 +579,10 @@ export function AdminDashboardClient({
                   onResetAnalytics={handleResetAnalytics}
                   onAssignAdmin={handleAssignAdmin}
                   onRemoveAdmin={handleRemoveAdmin}
-                  onDeleteShop={handleDeleteShop}
+                  onDeleteShop={() => handleDeleteShop(activeShop.profile.id)}
                 />
               )}
-            </>
+            </ErrorBoundary>
           )}
         </main>
       </div>

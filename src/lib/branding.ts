@@ -5,7 +5,7 @@ export const PLATFORM_BRANDING = {
   owner: "OTOSolutions",
   supportEmail: "admin@otosolutions.in",
   websiteUrl: "https://otosolutions.in",
-  logoPath: "/images/otosolutions-mark.svg",
+  logoPath: "/images/otosolutions-logo.jpg",
   defaultShopImagePath: "/images/shop-placeholder.svg",
 } as const;
 

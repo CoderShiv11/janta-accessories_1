@@ -21,9 +21,15 @@ import {
 import { AdminTab, AnalyticsData, LinkItem, ShopProfile } from "@/types";
 import { PlatformIcon } from "@/lib/platforms";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { ShopDirectoryPanel } from "./ShopDirectoryPanel";
 
 interface DashboardSectionProps {
   profile: ShopProfile;
+  shops?: ShopProfile[];
+  isPlatformOwner?: boolean;
+  onSelectShop?: (shopId: string) => void;
+  onToggleShopStatus?: (shopId: string, isPublished: boolean) => Promise<void>;
+  onDeleteShop?: (shopId: string) => Promise<void>;
   links: LinkItem[];
   analytics: AnalyticsData;
   onNavigate: (tab: AdminTab) => void;
@@ -32,6 +38,11 @@ interface DashboardSectionProps {
 
 export function DashboardSection({
   profile,
+  shops = [],
+  isPlatformOwner = false,
+  onSelectShop,
+  onToggleShopStatus,
+  onDeleteShop,
   links,
   analytics,
   onNavigate,
@@ -79,8 +90,8 @@ export function DashboardSection({
                 <BadgeCheck className="h-5 w-5 text-indigo-600" />
               )}
               {!profile.isPublished && (
-                <span className="ml-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                  Unpublished
+                <span className="ml-2 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">
+                  Suspended / Off
                 </span>
               )}
             </div>
@@ -108,6 +119,23 @@ export function DashboardSection({
           </Link>
         </div>
       </div>
+
+      {/* Multi-Tenant Shop Management (Platform Owner) */}
+      {isPlatformOwner &&
+        shops.length > 0 &&
+        onSelectShop &&
+        onToggleShopStatus &&
+        onDeleteShop && (
+          <ShopDirectoryPanel
+            shops={shops}
+            activeShopId={profile.id}
+            isPlatformOwner={isPlatformOwner}
+            onSelectShop={onSelectShop}
+            onEditShop={() => onNavigate("profile")}
+            onToggleShopStatus={onToggleShopStatus}
+            onDeleteShop={onDeleteShop}
+          />
+        )}
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
