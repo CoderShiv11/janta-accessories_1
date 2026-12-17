@@ -8,6 +8,17 @@ const PUBLIC_ADMIN_AUTH_ROUTES = new Set([
   "/admin/reset-password",
 ]);
 
+function redirectWithSessionCookies(
+  url: URL,
+  sourceResponse: NextResponse
+): NextResponse {
+  const redirectResponse = NextResponse.redirect(url);
+  for (const cookie of sourceResponse.cookies.getAll()) {
+    redirectResponse.cookies.set(cookie);
+  }
+  return redirectResponse;
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -48,20 +59,52 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   let isAuthorizedAdmin = false;
+  let adminLookupError = false;
+
   if (user) {
-    const { data: adminRow } = await supabase
+    let { data: adminRow, error: adminErr } = await supabase
       .from("admin_users")
-      .select("user_id")
+      .select("user_id, role")
       .eq("user_id", user.id)
       .maybeSingle();
-    isAuthorizedAdmin = Boolean(adminRow);
+
+    if (!adminErr && !adminRow) {
+      const { data: claimed, error: claimErr } = await supabase.rpc(
+        "claim_shop_admin_access"
+      );
+      if (!claimErr && claimed) {
+        const retry = await supabase
+          .from("admin_users")
+          .select("user_id, role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        adminRow = retry.data;
+        adminErr = retry.error;
+      }
+    }
+
+    if (adminErr) {
+      adminLookupError = true;
+    } else if (
+      adminRow &&
+      (adminRow.role === "platform_owner" || adminRow.role === "shop_admin")
+    ) {
+      isAuthorizedAdmin = true;
+    }
   }
 
   if (isProtectedAdminRoute) {
     if (!user) {
       const url = request.nextUrl.clone();
       url.pathname = "/admin/login";
-      return NextResponse.redirect(url);
+      return redirectWithSessionCookies(url, supabaseResponse);
+    }
+
+    if (adminLookupError) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin/login";
+      url.searchParams.set("error", "db_error");
+      return redirectWithSessionCookies(url, supabaseResponse);
     }
 
     if (!isAuthorizedAdmin) {
@@ -69,14 +112,14 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = "/admin/login";
       url.searchParams.set("error", "unauthorized");
-      return NextResponse.redirect(url);
+      return redirectWithSessionCookies(url, supabaseResponse);
     }
   }
 
   if (pathname === "/admin/login" && user && isAuthorizedAdmin) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin";
-    return NextResponse.redirect(url);
+    return redirectWithSessionCookies(url, supabaseResponse);
   }
 
   return supabaseResponse;

@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
         <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-7 sm:p-8 shadow-2xl">
           <h1 className="text-xl font-bold text-white">Set New Password</h1>
           <p className="mt-1.5 text-xs text-slate-400">
-            Choose a strong password for your Janta Accessories admin account.
+            Choose a strong password for your OTOSolutions administrator account.
           </p>
 
           {checkingSession ? (

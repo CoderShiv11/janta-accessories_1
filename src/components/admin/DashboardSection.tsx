@@ -55,6 +55,8 @@ export function DashboardSection({
 
   const maxClicks = Math.max(1, ...linksWithClicks.map((l) => l.clicks));
 
+  const publicPath = profile.username ? `/${profile.username}` : "/";
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -96,7 +98,7 @@ export function DashboardSection({
             <span>Add New Link</span>
           </button>
           <Link
-            href="/"
+            href={publicPath}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
@@ -365,7 +367,7 @@ export function DashboardSection({
               No click activity yet
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Visitor clicks on your public landing page (/) will appear here.
+              Visitor clicks on your shop&apos;s public page ({publicPath}) will appear here.
             </p>
           </div>
         ) : (

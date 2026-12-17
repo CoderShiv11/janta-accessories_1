@@ -1,11 +1,11 @@
-# Janta Accessories - Supabase Database Setup Script
+# OTOSolutions - Supabase Database Setup Script
 # Run this script in PowerShell on your Windows machine
 # Right-click PowerShell and select "Run as Administrator"
 
 $ErrorActionPreference = "Stop"
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Janta Accessories - Supabase Setup" -ForegroundColor Cyan
+Write-Host "OTOSolutions - Supabase Setup" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
 # Step 1: Check Node.js and npm
@@ -123,7 +123,7 @@ if (-not (Test-Path $migrationDir)) {
 $migrations = @(
     "001_initial_schema.sql",
     "002_storage_bucket.sql",
-    "003_seed_janta_accessories.sql"
+    "005_multi_tenant_platform.sql"
 )
 
 foreach ($migration in $migrations) {

@@ -38,7 +38,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "instagram",
     label: "Instagram",
-    placeholderUrl: "https://instagram.com/jantaaccessories",
+    placeholderUrl: "https://instagram.com/yourshop",
     defaultTitle: "Instagram",
     brandColor: "#E1306C",
     brandBg: "rgba(225, 48, 108, 0.14)",
@@ -54,7 +54,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "google-maps",
     label: "Google Maps",
-    placeholderUrl: "https://maps.google.com/?q=Janta+Accessories+Phaltan",
+    placeholderUrl: "https://maps.google.com/?q=Your+Shop+Location",
     defaultTitle: "Visit Our Shop",
     brandColor: "#EF4444",
     brandBg: "rgba(239, 68, 68, 0.14)",
@@ -62,7 +62,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "facebook",
     label: "Facebook",
-    placeholderUrl: "https://facebook.com/jantaaccessories",
+    placeholderUrl: "https://facebook.com/yourshop",
     defaultTitle: "Facebook Page",
     brandColor: "#1877F2",
     brandBg: "rgba(24, 119, 242, 0.14)",
@@ -70,7 +70,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "youtube",
     label: "YouTube",
-    placeholderUrl: "https://youtube.com/@jantaaccessories",
+    placeholderUrl: "https://youtube.com/@yourshop",
     defaultTitle: "YouTube Channel",
     brandColor: "#FF0000",
     brandBg: "rgba(255, 0, 0, 0.12)",
@@ -78,7 +78,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "telegram",
     label: "Telegram",
-    placeholderUrl: "https://t.me/jantaaccessories",
+    placeholderUrl: "https://t.me/yourshop",
     defaultTitle: "Telegram Updates",
     brandColor: "#0EA5E9",
     brandBg: "rgba(14, 165, 233, 0.14)",
@@ -102,7 +102,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "email",
     label: "Email",
-    placeholderUrl: "mailto:contact@jantaaccessories.in",
+    placeholderUrl: "mailto:contact@yourbusiness.com",
     defaultTitle: "Email Us",
     brandColor: "#8B5CF6",
     brandBg: "rgba(139, 92, 246, 0.14)",
@@ -110,7 +110,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "twitter",
     label: "X / Twitter",
-    placeholderUrl: "https://x.com/jantaaccessories",
+    placeholderUrl: "https://x.com/yourshop",
     defaultTitle: "Follow on X",
     brandColor: "#0F172A",
     brandBg: "rgba(100, 116, 139, 0.16)",
@@ -118,7 +118,7 @@ export const PLATFORMS: PlatformMeta[] = [
   {
     id: "linkedin",
     label: "LinkedIn",
-    placeholderUrl: "https://linkedin.com/company/jantaaccessories",
+    placeholderUrl: "https://linkedin.com/company/yourshop",
     defaultTitle: "LinkedIn",
     brandColor: "#0A66C2",
     brandBg: "rgba(10, 102, 194, 0.14)",

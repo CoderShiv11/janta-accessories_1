@@ -19,6 +19,8 @@ export function LivePhonePreview({
   appearance,
   onTrackClick,
 }: LivePhonePreviewProps) {
+  const publicPath = profile.username ? `/${profile.username}` : "/";
+
   return (
     <div className="flex flex-col items-center">
       <div className="mb-3 flex w-full max-w-[360px] items-center justify-between">
@@ -27,12 +29,12 @@ export function LivePhonePreview({
           <span>Live Public Preview</span>
         </div>
         <Link
-          href="/"
+          href={publicPath}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
         >
-          <span>Open /</span>
+          <span>Open {publicPath}</span>
           <ExternalLink className="h-3 w-3" />
         </Link>
       </div>

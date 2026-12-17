@@ -29,7 +29,9 @@ export async function createClient() {
 export function createServiceRoleClient() {
   const { url } = requireSupabasePublicConfig();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!serviceKey) return null;
+  if (!serviceKey || /your|example|placeholder/i.test(serviceKey)) {
+    return null;
+  }
 
   return createSupabaseClient(url, serviceKey, {
     auth: {

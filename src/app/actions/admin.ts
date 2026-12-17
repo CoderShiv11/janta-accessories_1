@@ -2,14 +2,25 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AdminAuthError, requireAdminUser } from "@/lib/auth-server";
+import {
+  AdminAuthError,
+  requireAdminUser,
+  requirePlatformOwner,
+  requireProfileAccess,
+} from "@/lib/auth-server";
+import { RESERVED_SHOP_SLUGS, sanitizeShopSlug } from "@/lib/branding";
+import { THEME_PRESETS } from "@/lib/themes";
 import { isSafeImageSource, validateLinkUrl } from "@/lib/url";
+import { createServiceRoleClient } from "@/utils/supabase/server";
 import {
   AppearanceSettings,
+  CreateShopInput,
   LinkInput,
   LinkItem,
   PlatformType,
+  ShopAdminAssignment,
   ShopProfile,
+  ShopWorkspaceData,
 } from "@/types";
 
 const UUID_REGEX =
@@ -31,8 +42,14 @@ const VALID_PLATFORMS = new Set<PlatformType>([
   "custom",
 ]);
 
+const DEFAULT_THEME =
+  THEME_PRESETS.find((t) => t.id === "minimal-white")?.settings ??
+  THEME_PRESETS[0].settings;
+
 type ActionResult<T = undefined> =
-  | ({ ok: true } & (T extends undefined ? object : { data: T }))
+  | ({ ok: true; notice?: string } & (T extends undefined
+      ? object
+      : { data: T }))
   | { ok: false; error: string; unauthorized?: boolean };
 
 function handleAuthOrError(err: unknown): {
@@ -41,12 +58,356 @@ function handleAuthOrError(err: unknown): {
   unauthorized?: boolean;
 } {
   if (err instanceof AdminAuthError) {
-    return { ok: false, error: err.message, unauthorized: true };
+    return {
+      ok: false,
+      error: err.message,
+      unauthorized: err.status === 401,
+    };
   }
   return {
     ok: false,
     error: err instanceof Error ? err.message : "Operation failed.",
   };
+}
+
+function mapProfileRow(data: Record<string, unknown>): ShopProfile {
+  return {
+    id: String(data.id),
+    shopName: String(data.shop_name ?? ""),
+    username: String(data.username ?? ""),
+    tagline: String(data.tagline ?? ""),
+    description: String(data.description ?? ""),
+    address: String(data.address ?? ""),
+    profileImage: String(data.profile_image ?? ""),
+    coverImage: String(data.cover_image ?? ""),
+    showCoverImage: Boolean(data.show_cover_image),
+    phone: String(data.phone ?? ""),
+    whatsappNumber: String(data.whatsapp_number ?? ""),
+    email: String(data.email ?? ""),
+    instagramUsername: String(data.instagram_username ?? ""),
+    businessHours: String(data.business_hours ?? ""),
+    category: String(data.category ?? ""),
+    verifiedBadge: Boolean(data.verified_badge),
+    isPublished: Boolean(data.is_published),
+    createdAt: data.created_at ? String(data.created_at) : undefined,
+    updatedAt: data.updated_at ? String(data.updated_at) : undefined,
+  };
+}
+
+export async function createShopAction(
+  input: CreateShopInput
+): Promise<ActionResult<ShopWorkspaceData>> {
+  try {
+    const { supabase } = await requirePlatformOwner();
+
+    const shopName = input.shopName.trim();
+    if (!shopName) {
+      return { ok: false, error: "Shop name is required." };
+    }
+    if (shopName.length > 120) {
+      return {
+        ok: false,
+        error: "Shop name must be 120 characters or fewer.",
+      };
+    }
+
+    const username = sanitizeShopSlug(input.username || shopName);
+    if (!username || username.length < 2) {
+      return {
+        ok: false,
+        error:
+          "Shop URL slug must contain at least 2 alphanumeric characters.",
+      };
+    }
+    if (RESERVED_SHOP_SLUGS.has(username)) {
+      return {
+        ok: false,
+        error: `The slug "${username}" is reserved by the platform. Please choose another.`,
+      };
+    }
+
+    const adminEmail = input.adminEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+      return {
+        ok: false,
+        error: "Please enter a valid email address for the shop administrator.",
+      };
+    }
+
+    const adminPassword = input.adminPassword?.trim() || "";
+    if (adminPassword && adminPassword.length < 8) {
+      return {
+        ok: false,
+        error: "Initial shop admin password must be at least 8 characters.",
+      };
+    }
+
+    const { data: existingSlug } = await supabase
+      .from("profiles")
+      .select("id")
+      .ilike("username", username)
+      .maybeSingle();
+
+    if (existingSlug) {
+      return {
+        ok: false,
+        error: `A shop with the URL slug "${username}" already exists.`,
+      };
+    }
+
+    const { data: profileRow, error: profileErr } = await supabase
+      .from("profiles")
+      .insert({
+        shop_name: shopName,
+        username,
+        tagline: (input.tagline ?? "").trim().slice(0, 180),
+        category: (input.category ?? "").trim().slice(0, 100),
+        description: (input.description ?? "").trim().slice(0, 600),
+        address: (input.address ?? "").trim().slice(0, 400),
+        phone: (input.phone ?? "").trim().slice(0, 40),
+        email: adminEmail,
+        profile_image: "",
+        cover_image: "",
+        show_cover_image: false,
+        verified_badge: false,
+        is_published: input.isPublished ?? true,
+      })
+      .select("*")
+      .single();
+
+    if (profileErr || !profileRow) {
+      return {
+        ok: false,
+        error: profileErr?.message ?? "Failed to create shop.",
+      };
+    }
+
+    const { data: appRow, error: appErr } = await supabase
+      .from("appearance")
+      .insert({
+        profile_id: profileRow.id,
+        theme: DEFAULT_THEME.themeId,
+        background_type: DEFAULT_THEME.backgroundType,
+        background_color: DEFAULT_THEME.backgroundColor,
+        background_gradient: DEFAULT_THEME.backgroundGradient,
+        background_image: DEFAULT_THEME.backgroundImage,
+        background_overlay_opacity: DEFAULT_THEME.backgroundOverlayOpacity,
+        button_color: DEFAULT_THEME.buttonBgColor,
+        button_text_color: DEFAULT_THEME.buttonTextColor,
+        button_border_color: DEFAULT_THEME.buttonBorderColor,
+        text_color: DEFAULT_THEME.textColor,
+        muted_text_color: DEFAULT_THEME.mutedTextColor,
+        accent_color: DEFAULT_THEME.accentColor,
+        card_bg_color: DEFAULT_THEME.cardBgColor,
+        button_style: DEFAULT_THEME.buttonRadius,
+        button_radius: DEFAULT_THEME.buttonRadius,
+        button_shadow: DEFAULT_THEME.buttonShadow,
+        font_style: DEFAULT_THEME.fontStyle,
+        profile_shape: DEFAULT_THEME.profileShape,
+        animation_style: DEFAULT_THEME.animationStyle,
+      })
+      .select("*")
+      .single();
+
+    if (appErr) {
+      await supabase.from("profiles").delete().eq("id", profileRow.id);
+      return {
+        ok: false,
+        error: `Failed to initialize shop appearance: ${appErr.message}`,
+      };
+    }
+
+    let notice: string | undefined;
+
+    // Optional server-side Auth user provisioning when SUPABASE_SERVICE_ROLE_KEY is set
+    const serviceClient = createServiceRoleClient();
+    if (serviceClient && adminPassword) {
+      const { data: createdAuth, error: authCreateErr } =
+        await serviceClient.auth.admin.createUser({
+          email: adminEmail,
+          password: adminPassword,
+          email_confirm: true,
+        });
+
+      if (authCreateErr && !authCreateErr.message.toLowerCase().includes("already")) {
+        notice = `Shop created, but auth user provisioning returned: ${authCreateErr.message}. Create the user in Supabase Auth Dashboard; they will link automatically on sign-in.`;
+      } else if (createdAuth?.user) {
+        await serviceClient.from("admin_users").upsert(
+          {
+            user_id: createdAuth.user.id,
+            email: adminEmail,
+            role: "shop_admin",
+          },
+          { onConflict: "user_id" }
+        );
+      }
+    } else if (adminPassword && !serviceClient) {
+      notice =
+        "Shop created and admin email pre-assigned. Set SUPABASE_SERVICE_ROLE_KEY on the server or create the user in Supabase Dashboard → Authentication → Users so they can sign in.";
+    }
+
+    const { error: assignErr } = await supabase.rpc("assign_shop_admin", {
+      p_profile_id: profileRow.id,
+      p_email: adminEmail,
+    });
+
+    if (assignErr) {
+      notice = `Shop created, but assigning shop admin failed: ${assignErr.message}`;
+    }
+
+    const { data: adminRows } = await supabase
+      .from("shop_admins")
+      .select("*")
+      .eq("profile_id", profileRow.id)
+      .order("created_at", { ascending: true });
+
+    const admins: ShopAdminAssignment[] = (adminRows ?? []).map((r) => ({
+      id: r.id,
+      profileId: r.profile_id,
+      userId: r.user_id,
+      email: r.email,
+      createdAt: r.created_at,
+    }));
+
+    revalidatePath("/");
+    revalidatePath(`/${username}`);
+    revalidatePath("/admin");
+
+    return {
+      ok: true,
+      notice,
+      data: {
+        profile: mapProfileRow(profileRow),
+        links: [],
+        appearance: {
+          ...DEFAULT_THEME,
+          id: appRow?.id,
+          profileId: profileRow.id,
+        },
+        analytics: {
+          totalClicks: 0,
+          clicksByLink: {},
+          history: [],
+        },
+        admins,
+      },
+    };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
+}
+
+export async function deleteShopAction(
+  profileId: string
+): Promise<ActionResult> {
+  try {
+    if (!UUID_REGEX.test(profileId)) {
+      return { ok: false, error: "Invalid shop identifier." };
+    }
+
+    const { supabase } = await requirePlatformOwner();
+
+    const { data: target } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
+    const { error } = await supabase
+      .from("profiles")
+      .delete()
+      .eq("id", profileId);
+
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    revalidatePath("/");
+    if (target?.username) {
+      revalidatePath(`/${target.username}`);
+    }
+    revalidatePath("/admin");
+    return { ok: true };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
+}
+
+export async function assignShopAdminAction(
+  profileId: string,
+  email: string
+): Promise<ActionResult<ShopAdminAssignment[]>> {
+  try {
+    if (!UUID_REGEX.test(profileId)) {
+      return { ok: false, error: "Invalid shop identifier." };
+    }
+
+    const { supabase } = await requirePlatformOwner();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: "Please enter a valid email address." };
+    }
+
+    const { error } = await supabase.rpc("assign_shop_admin", {
+      p_profile_id: profileId,
+      p_email: cleanEmail,
+    });
+
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    const { data: rows, error: listErr } = await supabase
+      .from("shop_admins")
+      .select("*")
+      .eq("profile_id", profileId)
+      .order("created_at", { ascending: true });
+
+    if (listErr) {
+      return { ok: false, error: listErr.message };
+    }
+
+    revalidatePath("/admin");
+    return {
+      ok: true,
+      data: (rows ?? []).map((r) => ({
+        id: r.id,
+        profileId: r.profile_id,
+        userId: r.user_id,
+        email: r.email,
+        createdAt: r.created_at,
+      })),
+    };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
+}
+
+export async function removeShopAdminAction(
+  profileId: string,
+  assignmentId: string
+): Promise<ActionResult> {
+  try {
+    if (!UUID_REGEX.test(profileId) || !UUID_REGEX.test(assignmentId)) {
+      return { ok: false, error: "Invalid identifier." };
+    }
+
+    const { supabase } = await requirePlatformOwner();
+    const { error } = await supabase
+      .from("shop_admins")
+      .delete()
+      .eq("id", assignmentId)
+      .eq("profile_id", profileId);
+
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    revalidatePath("/admin");
+    return { ok: true };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
 }
 
 export async function updateProfileAction(
@@ -58,7 +419,7 @@ export async function updateProfileAction(
       return { ok: false, error: "Invalid profile identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
 
     const updatePayload: Record<string, unknown> = {};
 
@@ -71,8 +432,19 @@ export async function updateProfileAction(
     }
 
     if (partial.username !== undefined) {
-      const uname = partial.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
-      if (!uname) return { ok: false, error: "Username cannot be empty." };
+      const uname = sanitizeShopSlug(partial.username);
+      if (!uname || uname.length < 2) {
+        return {
+          ok: false,
+          error: "Shop URL slug must contain at least 2 alphanumeric characters.",
+        };
+      }
+      if (RESERVED_SHOP_SLUGS.has(uname)) {
+        return {
+          ok: false,
+          error: `The slug "${uname}" is reserved by the platform.`,
+        };
+      }
       updatePayload.username = uname;
     }
 
@@ -149,31 +521,12 @@ export async function updateProfileAction(
     }
 
     revalidatePath("/");
+    revalidatePath(`/${data.username}`);
     revalidatePath("/admin");
 
     return {
       ok: true,
-      data: {
-        id: data.id,
-        shopName: data.shop_name,
-        username: data.username,
-        tagline: data.tagline,
-        description: data.description,
-        address: data.address,
-        profileImage: data.profile_image,
-        coverImage: data.cover_image,
-        showCoverImage: data.show_cover_image,
-        phone: data.phone,
-        whatsappNumber: data.whatsapp_number,
-        email: data.email,
-        instagramUsername: data.instagram_username,
-        businessHours: data.business_hours,
-        category: data.category,
-        verifiedBadge: data.verified_badge,
-        isPublished: data.is_published,
-        createdAt: data.created_at,
-        updatedAt: data.updated_at,
-      },
+      data: mapProfileRow(data),
     };
   } catch (err) {
     return handleAuthOrError(err);
@@ -189,7 +542,7 @@ export async function createLinkAction(
       return { ok: false, error: "Invalid profile identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
 
     const title = input.title.trim();
     if (!title) {
@@ -208,7 +561,6 @@ export async function createLinkAction(
       ? input.platform
       : "custom";
 
-    // Determine next display_order
     const { data: existingLinks, error: fetchErr } = await supabase
       .from("links")
       .select("id, title, display_order")
@@ -255,7 +607,14 @@ export async function createLinkAction(
       return { ok: false, error: error?.message ?? "Failed to create link." };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
 
     return {
@@ -292,7 +651,7 @@ export async function updateLinkAction(
       return { ok: false, error: "Invalid link or profile identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
 
     const payload: Record<string, unknown> = {};
 
@@ -365,7 +724,14 @@ export async function updateLinkAction(
       return { ok: false, error: error?.message ?? "Failed to update link." };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
 
     return {
@@ -402,7 +768,7 @@ export async function toggleLinkAction(
       return { ok: false, error: "Invalid identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
     const { error } = await supabase
       .from("links")
       .update({ is_active: Boolean(isActive) })
@@ -413,7 +779,14 @@ export async function toggleLinkAction(
       return { ok: false, error: error.message };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
     return { ok: true };
   } catch (err) {
@@ -430,7 +803,7 @@ export async function deleteLinkAction(
       return { ok: false, error: "Invalid identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
     const { error } = await supabase
       .from("links")
       .delete()
@@ -441,7 +814,14 @@ export async function deleteLinkAction(
       return { ok: false, error: error.message };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
     return { ok: true };
   } catch (err) {
@@ -461,7 +841,7 @@ export async function reorderLinksAction(
       return { ok: false, error: "Invalid link ID in reorder list." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
 
     const updates = orderedIds.map((id, idx) =>
       supabase
@@ -477,7 +857,14 @@ export async function reorderLinksAction(
       return { ok: false, error: failed.error.message };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
     return { ok: true };
   } catch (err) {
@@ -494,48 +881,53 @@ export async function updateAppearanceAction(
       return { ok: false, error: "Invalid profile identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
 
     if (settings.backgroundImage && !isSafeImageSource(settings.backgroundImage)) {
       return { ok: false, error: "Invalid background image URL." };
     }
 
-    const { error } = await supabase
-      .from("appearance")
-      .upsert(
-        {
-          profile_id: profileId,
-          theme: settings.themeId,
-          background_type: settings.backgroundType,
-          background_color: settings.backgroundColor,
-          background_gradient: settings.backgroundGradient,
-          background_image: settings.backgroundImage,
-          background_overlay_opacity: Math.min(
-            0.95,
-            Math.max(0, Number(settings.backgroundOverlayOpacity) || 0)
-          ),
-          button_color: settings.buttonBgColor,
-          button_text_color: settings.buttonTextColor,
-          button_border_color: settings.buttonBorderColor,
-          text_color: settings.textColor,
-          muted_text_color: settings.mutedTextColor,
-          accent_color: settings.accentColor,
-          card_bg_color: settings.cardBgColor,
-          button_style: settings.buttonRadius,
-          button_radius: settings.buttonRadius,
-          button_shadow: settings.buttonShadow,
-          font_style: settings.fontStyle,
-          profile_shape: settings.profileShape,
-          animation_style: settings.animationStyle,
-        },
-        { onConflict: "profile_id" }
-      );
+    const { error } = await supabase.from("appearance").upsert(
+      {
+        profile_id: profileId,
+        theme: settings.themeId,
+        background_type: settings.backgroundType,
+        background_color: settings.backgroundColor,
+        background_gradient: settings.backgroundGradient,
+        background_image: settings.backgroundImage,
+        background_overlay_opacity: Math.min(
+          0.95,
+          Math.max(0, Number(settings.backgroundOverlayOpacity) || 0)
+        ),
+        button_color: settings.buttonBgColor,
+        button_text_color: settings.buttonTextColor,
+        button_border_color: settings.buttonBorderColor,
+        text_color: settings.textColor,
+        muted_text_color: settings.mutedTextColor,
+        accent_color: settings.accentColor,
+        card_bg_color: settings.cardBgColor,
+        button_style: settings.buttonRadius,
+        button_radius: settings.buttonRadius,
+        button_shadow: settings.buttonShadow,
+        font_style: settings.fontStyle,
+        profile_shape: settings.profileShape,
+        animation_style: settings.animationStyle,
+      },
+      { onConflict: "profile_id" }
+    );
 
     if (error) {
       return { ok: false, error: error.message };
     }
 
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("id", profileId)
+      .maybeSingle();
+
     revalidatePath("/");
+    if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
     return { ok: true };
   } catch (err) {
@@ -551,7 +943,7 @@ export async function resetAnalyticsAction(
       return { ok: false, error: "Invalid profile identifier." };
     }
 
-    const { supabase } = await requireAdminUser();
+    const { supabase } = await requireProfileAccess(profileId);
     const { data: linkRows, error: linkErr } = await supabase
       .from("links")
       .select("id")

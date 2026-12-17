@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/context/ToastContext";
+import { PLATFORM_BRANDING } from "@/lib/branding";
 
 export const metadata: Metadata = {
-  title: "Janta Accessories | Mobile Accessories & Gadgets",
-  description:
-    "Mobile Accessories | Gadgets | Best Service — Lakdi Chowk, Ring Rd, Near Juice Farm, Hadco Colony, Phaltan, Maharashtra 415523, India.",
+  title: `${PLATFORM_BRANDING.name} | ${PLATFORM_BRANDING.identity}`,
+  description: `${PLATFORM_BRANDING.tagline} Multi-tenant shop management and smart storefront platform by ${PLATFORM_BRANDING.owner}.`,
 };
 
 export default function RootLayout({
@@ -15,7 +15,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-slate-950 text-slate-900 antialiased">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-slate-950 text-slate-900 antialiased"
+      >
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

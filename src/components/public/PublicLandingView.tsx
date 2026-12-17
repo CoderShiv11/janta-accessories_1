@@ -22,9 +22,9 @@ import {
 import {
   getSafeExternalHref,
   isHttpProtocol,
-  isSafeImageSource,
   validateLinkUrl,
 } from "@/lib/url";
+import { PLATFORM_BRANDING } from "@/lib/branding";
 import { SafeImage } from "@/components/ui/SafeImage";
 
 interface PublicLandingViewProps {
@@ -81,10 +81,12 @@ export function PublicLandingView({
               }`}
             >
               <SafeImage
-                src={profile.profileImage}
-                alt={profile.shopName}
+                src={
+                  profile.profileImage || PLATFORM_BRANDING.defaultShopImagePath
+                }
+                alt={profile.shopName || "Shop"}
                 className="h-full w-full object-cover"
-                fallbackText={profile.shopName}
+                fallbackText={profile.shopName || "SH"}
               />
             </div>
           </div>
@@ -93,11 +95,12 @@ export function PublicLandingView({
           <div className="space-y-1.5 max-w-xs sm:max-w-sm">
             <div className="flex items-center justify-center gap-1.5">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                {profile.shopName || "Janta Accessories"}
+                {profile.shopName || "Untitled Shop"}
               </h1>
               {profile.verifiedBadge && (
                 <BadgeCheck
-                  className="h-5 w-5 text-slate-800 shrink-0"
+                  className="h-5 w-5 shrink-0"
+                  style={{ color: accentColor }}
                   aria-label="Verified Store"
                 />
               )}
@@ -234,26 +237,19 @@ export function PublicLandingView({
           )}
         </main>
 
-        {/* Professional Footer & Legal Links */}
-        <footer className="w-full mt-12 pt-6 border-t border-slate-200/60 flex flex-col items-center space-y-3 text-center">
-          {/* Privacy and Terms Links */}
-          <div className="flex items-center justify-center gap-4 text-xs font-medium text-slate-500">
-            <a href="/privacy" className="hover:text-slate-900 transition-colors">
-              Privacy Policy
-            </a>
-            <span>•</span>
-            <a href="/terms" className="hover:text-slate-900 transition-colors">
-              Terms of Service
-            </a>
-            <span>•</span>
-            <a href="/grievance" className="hover:text-slate-900 transition-colors">
-              Grievance Officer
-            </a>
-          </div>
-
-          <p className="text-[11px] text-slate-400">
-            © {new Date().getFullYear()} Janta Accessories, Phaltan. All rights reserved.
+        {/* Shop & Platform Attribution Footer */}
+        <footer className="w-full mt-12 pt-6 border-t border-slate-200/60 flex flex-col items-center space-y-2 text-center">
+          <p className="text-xs font-medium text-slate-500">
+            © {new Date().getFullYear()} {profile.shopName || "Shop"}. All rights reserved.
           </p>
+          <a
+            href={PLATFORM_BRANDING.websiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors"
+          >
+            Powered by {PLATFORM_BRANDING.name} · {PLATFORM_BRANDING.identity}
+          </a>
         </footer>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { createClient } from "@/utils/supabase/server";
+import { getSupabasePublicConfig } from "@/utils/supabase/config";
 
 function sanitizeNextPath(rawNext: string | null): string {
   if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
@@ -16,13 +17,31 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const next = sanitizeNextPath(searchParams.get("next"));
 
+  const cfg = getSupabasePublicConfig();
+  if (!cfg) {
+    return NextResponse.redirect(`${origin}/admin/login?error=config`);
+  }
+
+  const redirectSuccess = NextResponse.redirect(`${origin}${next}`);
+
   try {
-    const supabase = await createClient();
+    const supabase = createServerClient(cfg.url, cfg.anonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            redirectSuccess.cookies.set(name, value, options);
+          });
+        },
+      },
+    });
 
     if (code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
-        return NextResponse.redirect(`${origin}${next}`);
+        return redirectSuccess;
       }
     } else if (tokenHash && type) {
       const { error } = await supabase.auth.verifyOtp({
@@ -30,7 +49,7 @@ export async function GET(request: NextRequest) {
         type,
       });
       if (!error) {
-        return NextResponse.redirect(`${origin}${next}`);
+        return redirectSuccess;
       }
     }
   } catch {

@@ -139,7 +139,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true };
     },
-    [commitStore, store.links]
+    [commitStore, store.links, store.profile.id]
   );
 
   const updateLink = useCallback(

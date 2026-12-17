@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -13,19 +13,57 @@ import {
   Loader2,
   Lock,
   Mail,
-  Smartphone,
 } from "lucide-react";
+import { PLATFORM_BRANDING } from "@/lib/branding";
 import { createClient } from "@/utils/supabase/client";
-import { getSupabasePublicConfig } from "@/utils/supabase/config";
+import {
+  getCanonicalSiteUrl,
+  getSupabasePublicConfig,
+} from "@/utils/supabase/config";
+import { SafeImage } from "@/components/ui/SafeImage";
+
+function formatAuthErrorMessage(message: string, code?: string): {
+  text: string;
+  needsEmailConfirmation: boolean;
+} {
+  const lowerMsg = message.toLowerCase();
+  const lowerCode = (code ?? "").toLowerCase();
+
+  if (
+    lowerCode === "email_not_confirmed" ||
+    lowerMsg.includes("email not confirmed")
+  ) {
+    return {
+      text: "Authentication failed: Your email address has not been confirmed yet. Check your inbox or resend the confirmation email below.",
+      needsEmailConfirmation: true,
+    };
+  }
+
+  if (
+    lowerCode === "invalid_credentials" ||
+    lowerMsg.includes("invalid login credentials")
+  ) {
+    return {
+      text: "Invalid login credentials: The email or password is incorrect, or this account does not exist in the connected Supabase project.",
+      needsEmailConfirmation: false,
+    };
+  }
+
+  return {
+    text: `Authentication error: ${message}`,
+    needsEmailConfirmation: false,
+  };
+}
 
 function LoginFormContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -36,11 +74,15 @@ function LoginFormContent() {
     const resetParam = searchParams.get("reset");
     if (errParam === "unauthorized") {
       setError(
-        "This account is not authorized as a shop administrator. Contact the shop owner."
+        `Authorization denied: Your account signed in, but it does not have Platform Owner or Shop Admin privileges on ${PLATFORM_BRANDING.name}.`
+      );
+    } else if (errParam === "db_error") {
+      setError(
+        "Signed in to Supabase Auth, but the admin authorization table could not be queried. Verify database migrations (001, 002, 005) and RLS policies are applied."
       );
     } else if (errParam === "config") {
       setError(
-        "Supabase environment variables are missing. Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY."
+        "Supabase environment variables are missing. Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)."
       );
     } else if (errParam === "auth_callback") {
       setError(
@@ -53,21 +95,57 @@ function LoginFormContent() {
     }
   }, [searchParams]);
 
+  const handleResendConfirmation = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) return;
+
+    setResending(true);
+    setError("");
+    try {
+      const supabase = createClient();
+      const siteUrl = getCanonicalSiteUrl(window.location.origin);
+      const { error: resendErr } = await supabase.auth.resend({
+        type: "signup",
+        email: normalizedEmail,
+        options: {
+          emailRedirectTo: `${siteUrl}/auth/callback?next=/admin`,
+        },
+      });
+      if (resendErr) {
+        setError(`Could not resend confirmation email: ${resendErr.message}`);
+      } else {
+        setNeedsConfirmation(false);
+        setNotice(
+          `Confirmation email sent to ${normalizedEmail}. Verify your inbox, then sign in.`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not resend confirmation email."
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setNotice("");
+    setNeedsConfirmation(false);
 
     if (!isConfigured) {
       setError(
-        "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY."
+        "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)."
       );
       return;
     }
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setError("Please enter both your admin email and password.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
+      setError("Please enter both your administrator email and password.");
       return;
     }
 
@@ -76,34 +154,66 @@ function LoginFormContent() {
       const supabase = createClient();
       const { data, error: signInError } =
         await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
+          email: normalizedEmail,
           password,
         });
 
-      if (signInError || !data.user) {
-        setError(signInError?.message || "Invalid email or password.");
+      if (signInError || !data.user || !data.session) {
+        const formatted = formatAuthErrorMessage(
+          signInError?.message || "Invalid email or password.",
+          signInError?.code
+        );
+        setError(formatted.text);
+        setNeedsConfirmation(formatted.needsEmailConfirmation);
         setLoading(false);
         return;
       }
 
-      // Verify authorized shop admin membership before navigating
-      const { data: adminRow, error: adminErr } = await supabase
+      // Separate authentication success from Platform Owner / Shop Admin authorization
+      let { data: adminRow, error: adminErr } = await supabase
         .from("admin_users")
-        .select("user_id")
+        .select("user_id, role")
         .eq("user_id", data.user.id)
         .maybeSingle();
 
-      if (adminErr || !adminRow) {
+      if (!adminErr && !adminRow) {
+        const { data: claimed, error: claimErr } = await supabase.rpc(
+          "claim_shop_admin_access"
+        );
+        if (!claimErr && claimed) {
+          const retry = await supabase
+            .from("admin_users")
+            .select("user_id, role")
+            .eq("user_id", data.user.id)
+            .maybeSingle();
+          adminRow = retry.data;
+          adminErr = retry.error;
+        }
+      }
+
+      if (adminErr) {
         await supabase.auth.signOut();
         setError(
-          "Unauthorized: This user account does not have admin privileges for Janta Accessories."
+          `Signed in to Supabase Auth, but admin authorization check failed (${adminErr.message}). Verify database migrations and RLS policies are applied.`
         );
         setLoading(false);
         return;
       }
 
-      router.replace("/admin");
-      router.refresh();
+      if (
+        !adminRow ||
+        (adminRow.role !== "platform_owner" && adminRow.role !== "shop_admin")
+      ) {
+        await supabase.auth.signOut();
+        setError(
+          `Authorization denied: "${normalizedEmail}" authenticated successfully, but lacks Platform Owner or Shop Admin privileges on ${PLATFORM_BRANDING.name}.`
+        );
+        setLoading(false);
+        return;
+      }
+
+      // Full navigation guarantees SSR middleware and /admin read fresh auth cookies
+      window.location.assign("/admin");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to sign in right now."
@@ -127,18 +237,25 @@ function LoginFormContent() {
           className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Public Landing Page</span>
+          <span>Back to {PLATFORM_BRANDING.name}</span>
         </Link>
 
         <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-7 sm:p-8 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
-              <Smartphone className="h-6 w-6" />
+          <div className="flex items-center gap-3.5">
+            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-indigo-500/30 bg-slate-950">
+              <SafeImage
+                src={PLATFORM_BRANDING.logoPath}
+                alt={PLATFORM_BRANDING.name}
+                className="h-full w-full object-cover"
+                fallbackText="OS"
+              />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white">Janta Accessories</h1>
+              <h1 className="text-xl font-bold text-white">
+                {PLATFORM_BRANDING.name}
+              </h1>
               <p className="text-xs text-slate-400">
-                Shop Owner Admin Sign In
+                {PLATFORM_BRANDING.identity} · Admin Sign In
               </p>
             </div>
           </div>
@@ -153,10 +270,27 @@ function LoginFormContent() {
           {error && (
             <div
               role="alert"
-              className="mt-5 flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
+              className="mt-5 space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
             >
-              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-              <p>{error}</p>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                <p>{error}</p>
+              </div>
+              {needsConfirmation && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={() => void handleResendConfirmation()}
+                  className="ml-6 inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50 cursor-pointer"
+                >
+                  {resending && <Loader2 className="h-3 w-3 animate-spin" />}
+                  <span>
+                    {resending
+                      ? "Sending confirmation..."
+                      : "Resend confirmation email"}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -166,7 +300,7 @@ function LoginFormContent() {
                 htmlFor="admin-email"
                 className="block text-sm font-medium text-slate-200 mb-1.5"
               >
-                Admin Email
+                Administrator Email
               </label>
               <div className="relative">
                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
@@ -177,7 +311,7 @@ function LoginFormContent() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="owner@jantaaccessories.in"
+                  placeholder={PLATFORM_BRANDING.supportEmail}
                   autoComplete="email"
                   required
                   className="w-full rounded-xl border border-slate-700 bg-slate-950/70 py-3 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-all"
@@ -240,8 +374,8 @@ function LoginFormContent() {
           </form>
 
           <p className="mt-6 border-t border-slate-800 pt-4 text-center text-xs text-slate-500">
-            Protected by Supabase Authentication &amp; Row Level Security.
-            Registration is disabled; access is restricted to the shop owner.
+            {PLATFORM_BRANDING.name} — {PLATFORM_BRANDING.tagline} Protected by
+            Supabase Auth &amp; Row Level Security.
           </p>
         </div>
       </motion.div>

@@ -256,7 +256,7 @@ export function ProfileSection({
                 type="text"
                 value={draft.shopName}
                 onChange={(e) => updateDraft({ shopName: e.target.value })}
-                placeholder="Janta Accessories"
+                placeholder="Enter shop name"
                 required
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
@@ -270,7 +270,7 @@ export function ProfileSection({
                 type="text"
                 value={draft.username}
                 onChange={(e) => updateDraft({ username: e.target.value })}
-                placeholder="jantaaccessories"
+                placeholder="your-shop-slug"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
@@ -285,7 +285,7 @@ export function ProfileSection({
                 type="text"
                 value={draft.tagline}
                 onChange={(e) => updateDraft({ tagline: e.target.value })}
-                placeholder="Mobile Accessories | Gadgets | Best Service"
+                placeholder="Shop tagline or headline"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
@@ -298,7 +298,7 @@ export function ProfileSection({
                 type="text"
                 value={draft.category}
                 onChange={(e) => updateDraft({ category: e.target.value })}
-                placeholder="Mobile Accessories & Gadgets"
+                placeholder="Retail, Services, Electronics..."
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
@@ -328,7 +328,7 @@ export function ProfileSection({
               rows={2}
               value={draft.address}
               onChange={(e) => updateDraft({ address: e.target.value })}
-              placeholder="Lakdi Chowk, Ring Rd, Near Juice Farm, Hadco Colony, Phaltan..."
+              placeholder="Street address, area, city, state, postal code"
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none"
             />
           </div>
@@ -361,7 +361,7 @@ export function ProfileSection({
                     Published Publicly
                   </p>
                   <p className="text-xs text-slate-500">
-                    Visible to visitors on /
+                    Visible on /{draft.username || "shop"}
                   </p>
                 </div>
               </div>
@@ -592,7 +592,7 @@ export function ProfileSection({
                 onChange={(e) =>
                   updateDraft({ instagramUsername: e.target.value })
                 }
-                placeholder="jantaaccessories"
+                placeholder="yourshop"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
@@ -608,7 +608,7 @@ export function ProfileSection({
                 type="email"
                 value={draft.email}
                 onChange={(e) => updateDraft({ email: e.target.value })}
-                placeholder="contact@jantaaccessories.in"
+                placeholder="contact@yourbusiness.com"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>

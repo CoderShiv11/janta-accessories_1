@@ -11,8 +11,8 @@ import { createDefaultStore } from "./defaults";
 import { THEME_PRESETS } from "./themes";
 import { validateLinkUrl } from "./url";
 
-export const STORE_STORAGE_KEY = "janta_accessories_smart_links_v1";
-export const ADMIN_SESSION_KEY = "janta_accessories_admin_session_v1";
+export const STORE_STORAGE_KEY = "otosolutions_smart_links_v1";
+export const ADMIN_SESSION_KEY = "otosolutions_admin_session_v1";
 
 const VALID_PLATFORMS = new Set<PlatformType>([
   "whatsapp",

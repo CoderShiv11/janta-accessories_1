@@ -19,6 +19,8 @@ export function PreviewSection({
 }: PreviewSectionProps) {
   const [viewport, setViewport] = useState<"mobile" | "desktop">("mobile");
 
+  const publicPath = profile.username ? `/${profile.username}` : "/";
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -28,7 +30,7 @@ export function PreviewSection({
           </h2>
           <p className="text-xs text-slate-500">
             This renders the exact public landing page design with your current
-            LocalStorage state.
+            shop configuration.
           </p>
         </div>
 
@@ -61,7 +63,7 @@ export function PreviewSection({
           </div>
 
           <Link
-            href="/"
+            href={publicPath}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
@@ -94,7 +96,7 @@ export function PreviewSection({
                 <span className="h-3 w-3 rounded-full bg-emerald-400" />
               </div>
               <div className="mx-auto rounded-md bg-white px-4 py-1 text-xs text-slate-500 border border-slate-200">
-                janta-accessories /
+                otosolutions.in{publicPath}
               </div>
             </div>
             <div className="max-h-[760px] overflow-y-auto">

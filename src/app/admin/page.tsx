@@ -1,37 +1,37 @@
 import type { Metadata } from "next";
-import { getAdminDashboardData } from "@/lib/supabase-data";
-import { createClient } from "@/utils/supabase/server";
-import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 import { redirect } from "next/navigation";
+import { AdminAuthError, requireAdminUser } from "@/lib/auth-server";
+import { PLATFORM_BRANDING } from "@/lib/branding";
+import { getAdminConsoleData } from "@/lib/supabase-data";
+import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 
 export const metadata: Metadata = {
-  title: "Admin Dashboard | Janta Accessories",
-  description: "Manage Janta Accessories smart links, shop profile, themes, live preview, and analytics.",
+  title: `Admin Console | ${PLATFORM_BRANDING.name}`,
+  description: `${PLATFORM_BRANDING.name} (${PLATFORM_BRANDING.identity}) — Manage shops, independent administrators, smart links, appearance themes, and analytics.`,
 };
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  let authCtx;
+  try {
+    authCtx = await requireAdminUser();
+  } catch (err) {
+    if (err instanceof AdminAuthError && err.status === 403) {
+      redirect("/admin/login?error=unauthorized");
+    }
     redirect("/admin/login");
   }
 
-  const { data: adminRow, error: adminError } = await supabase
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const { shops } = await getAdminConsoleData(
+    authCtx.supabase,
+    authCtx.role,
+    authCtx.user.id
+  );
 
-  if (adminError || !adminRow) {
-    await supabase.auth.signOut();
-    redirect("/admin/login?error=unauthorized");
-  }
-
-  const data = await getAdminDashboardData(supabase);
-
-  return <AdminDashboardClient initialData={data} profileId={data.profile.id} />;
+  return (
+    <AdminDashboardClient
+      initialShops={shops}
+      role={authCtx.role}
+      adminEmail={authCtx.adminEmail}
+    />
+  );
 }

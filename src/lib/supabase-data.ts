@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  AdminRole,
   AnalyticsData,
   AnimationStyle,
   AppearanceSettings,
@@ -11,7 +12,9 @@ import {
   LinkItem,
   PlatformType,
   ProfileShape,
+  ShopAdminAssignment,
   ShopProfile,
+  ShopWorkspaceData,
   ThemeId,
 } from "@/types";
 import { THEME_PRESETS } from "./themes";
@@ -91,6 +94,14 @@ interface DbClickRow {
   clicked_at: string;
 }
 
+interface DbShopAdminRow {
+  id: string;
+  profile_id: string;
+  user_id: string | null;
+  email: string;
+  created_at: string;
+}
+
 const VALID_PLATFORMS = new Set<PlatformType>([
   "whatsapp",
   "instagram",
@@ -154,7 +165,10 @@ function mapLink(row: DbLinkRow): LinkItem {
   };
 }
 
-function mapAppearance(row: DbAppearanceRow | null, profileId: string): AppearanceSettings {
+function mapAppearance(
+  row: DbAppearanceRow | null | undefined,
+  profileId: string
+): AppearanceSettings {
   if (!row) {
     return { ...DEFAULT_THEME, profileId };
   }
@@ -169,46 +183,60 @@ function mapAppearance(row: DbAppearanceRow | null, profileId: string): Appearan
       ? row.background_type
       : DEFAULT_THEME.backgroundType) as BackgroundType,
     backgroundColor: row.background_color || DEFAULT_THEME.backgroundColor,
-    backgroundGradient: row.background_gradient || DEFAULT_THEME.backgroundGradient,
+    backgroundGradient:
+      row.background_gradient || DEFAULT_THEME.backgroundGradient,
     backgroundImage: row.background_image || "",
-    backgroundOverlayOpacity: Number(row.background_overlay_opacity ?? DEFAULT_THEME.backgroundOverlayOpacity),
+    backgroundOverlayOpacity: Number(
+      row.background_overlay_opacity ?? DEFAULT_THEME.backgroundOverlayOpacity
+    ),
     buttonBgColor: row.button_color || DEFAULT_THEME.buttonBgColor,
     buttonTextColor: row.button_text_color || DEFAULT_THEME.buttonTextColor,
-    buttonBorderColor: row.button_border_color || DEFAULT_THEME.buttonBorderColor,
+    buttonBorderColor:
+      row.button_border_color || DEFAULT_THEME.buttonBorderColor,
     buttonRadius: (["none", "sm", "md", "lg", "full"].includes(row.button_radius)
       ? row.button_radius
       : DEFAULT_THEME.buttonRadius) as ButtonRadius,
-    buttonShadow: (["none", "soft", "medium", "glow", "hard"].includes(row.button_shadow)
+    buttonShadow: (["none", "soft", "medium", "glow", "hard"].includes(
+      row.button_shadow
+    )
       ? row.button_shadow
       : DEFAULT_THEME.buttonShadow) as ButtonShadow,
     textColor: row.text_color || DEFAULT_THEME.textColor,
     mutedTextColor: row.muted_text_color || DEFAULT_THEME.mutedTextColor,
     accentColor: row.accent_color || DEFAULT_THEME.accentColor,
     cardBgColor: row.card_bg_color || DEFAULT_THEME.cardBgColor,
-    fontStyle: (["sans", "jakarta", "playfair", "space", "mono"].includes(row.font_style)
+    fontStyle: (["sans", "jakarta", "playfair", "space", "mono"].includes(
+      row.font_style
+    )
       ? row.font_style
       : DEFAULT_THEME.fontStyle) as FontStyle,
     profileShape: (["circle", "rounded", "square"].includes(row.profile_shape)
       ? row.profile_shape
       : DEFAULT_THEME.profileShape) as ProfileShape,
-    animationStyle: (["none", "fade", "slide", "pop"].includes(row.animation_style)
+    animationStyle: (["none", "fade", "slide", "pop"].includes(
+      row.animation_style
+    )
       ? row.animation_style
       : DEFAULT_THEME.animationStyle) as AnimationStyle,
   };
 }
 
-export type PublicShopResult =
-  | {
-    status: "ok";
-    profile: ShopProfile;
-    links: LinkItem[];
-    appearance: AppearanceSettings;
-  }
+function mapShopAdmin(row: DbShopAdminRow): ShopAdminAssignment {
+  return {
+    id: row.id,
+    profileId: row.profile_id,
+    userId: row.user_id,
+    email: row.email,
+    createdAt: row.created_at,
+  };
+}
+
+export type PublishedShopsResult =
+  | { status: "ok"; shops: ShopProfile[] }
   | { status: "unconfigured"; error: string }
-  | { status: "empty" }
   | { status: "error"; error: string };
 
-export async function getPublicShopData(): Promise<PublicShopResult> {
+export async function getPublishedShops(): Promise<PublishedShopsResult> {
   if (!getSupabasePublicConfig()) {
     return {
       status: "unconfigured",
@@ -219,12 +247,64 @@ export async function getPublicShopData(): Promise<PublicShopResult> {
 
   try {
     const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("is_published", true)
+      .order("created_at", { ascending: false })
+      .returns<DbProfileRow[]>();
+
+    if (error) {
+      return { status: "error", error: error.message };
+    }
+
+    return {
+      status: "ok",
+      shops: (data ?? []).map(mapProfile),
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      error: err instanceof Error ? err.message : "Failed to load shops.",
+    };
+  }
+}
+
+export type PublicShopResult =
+  | {
+      status: "ok";
+      profile: ShopProfile;
+      links: LinkItem[];
+      appearance: AppearanceSettings;
+    }
+  | { status: "unconfigured"; error: string }
+  | { status: "not_found" }
+  | { status: "error"; error: string };
+
+export async function getPublicShopBySlug(
+  slug: string
+): Promise<PublicShopResult> {
+  if (!getSupabasePublicConfig()) {
+    return {
+      status: "unconfigured",
+      error:
+        "Supabase environment variables are not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+    };
+  }
+
+  const normalizedSlug = slug.trim().toLowerCase();
+  if (!normalizedSlug) {
+    return { status: "not_found" };
+  }
+
+  try {
+    const supabase = await createClient();
 
     const { data: profileRow, error: profileError } = await supabase
       .from("profiles")
       .select("*")
       .eq("is_published", true)
-      .order("created_at", { ascending: true })
+      .ilike("username", normalizedSlug)
       .limit(1)
       .maybeSingle<DbProfileRow>();
 
@@ -233,24 +313,26 @@ export async function getPublicShopData(): Promise<PublicShopResult> {
     }
 
     if (!profileRow) {
-      return { status: "empty" };
+      return { status: "not_found" };
     }
 
-    const [{ data: linkRows, error: linksError }, { data: appearanceRow, error: appError }] =
-      await Promise.all([
-        supabase
-          .from("links")
-          .select("*")
-          .eq("profile_id", profileRow.id)
-          .eq("is_active", true)
-          .order("display_order", { ascending: true })
-          .returns<DbLinkRow[]>(),
-        supabase
-          .from("appearance")
-          .select("*")
-          .eq("profile_id", profileRow.id)
-          .maybeSingle<DbAppearanceRow>(),
-      ]);
+    const [
+      { data: linkRows, error: linksError },
+      { data: appearanceRow, error: appError },
+    ] = await Promise.all([
+      supabase
+        .from("links")
+        .select("*")
+        .eq("profile_id", profileRow.id)
+        .eq("is_active", true)
+        .order("display_order", { ascending: true })
+        .returns<DbLinkRow[]>(),
+      supabase
+        .from("appearance")
+        .select("*")
+        .eq("profile_id", profileRow.id)
+        .maybeSingle<DbAppearanceRow>(),
+    ]);
 
     if (linksError) {
       return { status: "error", error: linksError.message };
@@ -273,167 +355,165 @@ export async function getPublicShopData(): Promise<PublicShopResult> {
   }
 }
 
-export async function getAdminDashboardData(supabase: SupabaseClient): Promise<{
-  profile: ShopProfile;
-  links: LinkItem[];
-  appearance: AppearanceSettings;
-  analytics: AnalyticsData;
+export async function getAdminConsoleData(
+  supabase: SupabaseClient,
+  role: AdminRole,
+  userId: string
+): Promise<{
+  shops: ShopWorkspaceData[];
 }> {
-  const { data: profileRow, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle<DbProfileRow>();
+  let profileRows: DbProfileRow[] = [];
 
-  if (profileError) {
-    throw new Error(`Failed to fetch profile: ${profileError.message}`);
-  }
-
-  // Ensure initial profile exists if admin logs in before running seed migration
-  if (!profileRow) {
-    const { data: insertedProfile, error: insertError } = await supabase
+  if (role === "platform_owner") {
+    const { data, error } = await supabase
       .from("profiles")
-      .insert({
-        shop_name: "Janta Accessories",
-        username: "jantaaccessories",
-        tagline: "Mobile Accessories | Gadgets | Best Service",
-        description:
-          "Your one-stop destination in Phaltan for premium mobile cases, tempered glass, fast chargers, smartwatches, earbuds & expert accessory support.",
-        address:
-          "Lakdi Chowk, Ring Rd, Near Juice Farm, Hadco Colony, Phaltan, Maharashtra 415523, India.",
-        profile_image: "/images/janta-avatar.svg",
-        cover_image: "/images/janta-cover.svg",
-        show_cover_image: true,
-        phone: "+91 98765 43210",
-        whatsapp_number: "+91 98765 43210",
-        email: "contact@jantaaccessories.in",
-        instagram_username: "jantaaccessories",
-        business_hours: "Mon – Sun: 10:00 AM – 9:30 PM",
-        category: "Mobile Accessories & Gadgets",
-        verified_badge: true,
-        is_published: true,
-      })
       .select("*")
-      .single<DbProfileRow>();
+      .order("created_at", { ascending: true })
+      .returns<DbProfileRow[]>();
 
-    if (insertError || !insertedProfile) {
+    if (error) {
+      throw new Error(`Failed to fetch shops: ${error.message}`);
+    }
+    profileRows = data ?? [];
+  } else {
+    const { data: assignedRows, error: assignErr } = await supabase
+      .from("shop_admins")
+      .select("profile_id")
+      .eq("user_id", userId);
+
+    if (assignErr) {
       throw new Error(
-        `Failed to initialize shop profile: ${insertError?.message ?? "Unknown error"}`
+        `Failed to fetch assigned shop permissions: ${assignErr.message}`
       );
     }
-    profileRow = insertedProfile;
+
+    const assignedIds = (assignedRows ?? []).map((r) => r.profile_id);
+    if (assignedIds.length === 0) {
+      return { shops: [] };
+    }
+
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .in("id", assignedIds)
+      .order("created_at", { ascending: true })
+      .returns<DbProfileRow[]>();
+
+    if (error) {
+      throw new Error(`Failed to fetch assigned shops: ${error.message}`);
+    }
+    profileRows = data ?? [];
   }
 
-  const [{ data: linkRows, error: linksError }, { data: appearanceRow, error: appError }] =
-    await Promise.all([
-      supabase
-        .from("links")
-        .select("*")
-        .eq("profile_id", profileRow.id)
-        .order("display_order", { ascending: true })
-        .returns<DbLinkRow[]>(),
-      supabase
-        .from("appearance")
-        .select("*")
-        .eq("profile_id", profileRow.id)
-        .maybeSingle<DbAppearanceRow>(),
-    ]);
+  if (profileRows.length === 0) {
+    return { shops: [] };
+  }
+
+  const profileIds = profileRows.map((p) => p.id);
+
+  const [
+    { data: allLinkRows, error: linksError },
+    { data: allAppearanceRows, error: appError },
+    { data: allShopAdminRows, error: adminsError },
+  ] = await Promise.all([
+    supabase
+      .from("links")
+      .select("*")
+      .in("profile_id", profileIds)
+      .order("display_order", { ascending: true })
+      .returns<DbLinkRow[]>(),
+    supabase
+      .from("appearance")
+      .select("*")
+      .in("profile_id", profileIds)
+      .returns<DbAppearanceRow[]>(),
+    supabase
+      .from("shop_admins")
+      .select("*")
+      .in("profile_id", profileIds)
+      .order("created_at", { ascending: true })
+      .returns<DbShopAdminRow[]>(),
+  ]);
 
   if (linksError) {
     throw new Error(`Failed to fetch links: ${linksError.message}`);
   }
   if (appError) {
-    throw new Error(`Failed to fetch appearance: ${appError.message}`);
+    throw new Error(`Failed to fetch appearance settings: ${appError.message}`);
+  }
+  if (adminsError) {
+    throw new Error(
+      `Failed to fetch shop administrators: ${adminsError.message}`
+    );
   }
 
-  let ensuredAppearanceRow = appearanceRow;
-  if (!ensuredAppearanceRow) {
-    const { data: createdApp, error: createAppError } = await supabase
-      .from("appearance")
-      .insert({
-        profile_id: profileRow.id,
-        theme: DEFAULT_THEME.themeId,
-        background_type: DEFAULT_THEME.backgroundType,
-        background_color: DEFAULT_THEME.backgroundColor,
-        background_gradient: DEFAULT_THEME.backgroundGradient,
-        background_image: DEFAULT_THEME.backgroundImage,
-        background_overlay_opacity: DEFAULT_THEME.backgroundOverlayOpacity,
-        button_color: DEFAULT_THEME.buttonBgColor,
-        button_text_color: DEFAULT_THEME.buttonTextColor,
-        button_border_color: DEFAULT_THEME.buttonBorderColor,
-        text_color: DEFAULT_THEME.textColor,
-        muted_text_color: DEFAULT_THEME.mutedTextColor,
-        accent_color: DEFAULT_THEME.accentColor,
-        card_bg_color: DEFAULT_THEME.cardBgColor,
-        button_style: DEFAULT_THEME.buttonRadius,
-        button_radius: DEFAULT_THEME.buttonRadius,
-        button_shadow: DEFAULT_THEME.buttonShadow,
-        font_style: DEFAULT_THEME.fontStyle,
-        profile_shape: DEFAULT_THEME.profileShape,
-        animation_style: DEFAULT_THEME.animationStyle,
-      })
-      .select("*")
-      .single<DbAppearanceRow>();
+  const mappedLinks = (allLinkRows ?? []).map(mapLink);
+  const linkIds = mappedLinks.map((l) => l.id);
+  const linkLookup = new Map(mappedLinks.map((l) => [l.id, l]));
 
-    if (!createAppError && createdApp) {
-      ensuredAppearanceRow = createdApp;
-    }
-  }
-
-  const links = (linkRows ?? []).map(mapLink);
-  const linkIds = links.map((l) => l.id);
-  const linkLookup = new Map(links.map((l) => [l.id, l]));
-
-  let analytics: AnalyticsData = {
-    totalClicks: 0,
-    clicksByLink: {},
-    history: [],
-  };
-
+  let clickRows: DbClickRow[] = [];
   if (linkIds.length > 0) {
-    const [{ data: allClickRows, error: clicksError }] = await Promise.all([
-      supabase
-        .from("link_clicks")
-        .select("id, link_id, clicked_at")
-        .in("link_id", linkIds)
-        .order("clicked_at", { ascending: false })
-        .limit(5000)
-        .returns<DbClickRow[]>(),
-    ]);
+    const { data: clicksData, error: clicksError } = await supabase
+      .from("link_clicks")
+      .select("id, link_id, clicked_at")
+      .in("link_id", linkIds)
+      .order("clicked_at", { ascending: false })
+      .limit(5000)
+      .returns<DbClickRow[]>();
 
     if (clicksError) {
       throw new Error(`Failed to load click analytics: ${clicksError.message}`);
     }
+    clickRows = clicksData ?? [];
+  }
 
-    const rows = allClickRows ?? [];
+  const appearanceByProfile = new Map(
+    (allAppearanceRows ?? []).map((a) => [a.profile_id, a])
+  );
+
+  const shops: ShopWorkspaceData[] = profileRows.map((profRow) => {
+    const profile = mapProfile(profRow);
+    const links = mappedLinks.filter((l) => l.profileId === profile.id);
+    const profileLinkIds = new Set(links.map((l) => l.id));
+    const profileClicks = clickRows.filter((c) => profileLinkIds.has(c.link_id));
+
     const clicksByLink: Record<string, number> = {};
-    for (const r of rows) {
-      clicksByLink[r.link_id] = (clicksByLink[r.link_id] ?? 0) + 1;
+    for (const c of profileClicks) {
+      clicksByLink[c.link_id] = (clicksByLink[c.link_id] ?? 0) + 1;
     }
 
-    const history: ClickEvent[] = rows.slice(0, 50).map((r) => {
-      const link = linkLookup.get(r.link_id);
+    const history: ClickEvent[] = profileClicks.slice(0, 50).map((c) => {
+      const link = linkLookup.get(c.link_id);
       return {
-        id: r.id,
-        linkId: r.link_id,
+        id: c.id,
+        linkId: c.link_id,
         linkTitle: link?.title ?? "Link",
         platform: link?.platform ?? "custom",
-        timestamp: r.clicked_at,
+        timestamp: c.clicked_at,
       };
     });
 
-    analytics = {
-      totalClicks: rows.length,
+    const analytics: AnalyticsData = {
+      totalClicks: profileClicks.length,
       clicksByLink,
       history,
     };
-  }
 
-  return {
-    profile: mapProfile(profileRow),
-    links,
-    appearance: mapAppearance(ensuredAppearanceRow, profileRow.id),
-    analytics,
-  };
+    const admins = (allShopAdminRows ?? [])
+      .filter((a) => a.profile_id === profile.id)
+      .map(mapShopAdmin);
+
+    return {
+      profile,
+      links,
+      appearance: mapAppearance(
+        appearanceByProfile.get(profile.id),
+        profile.id
+      ),
+      analytics,
+      admins,
+    };
+  });
+
+  return { shops };
 }

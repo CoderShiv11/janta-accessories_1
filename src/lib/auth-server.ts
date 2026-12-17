@@ -1,4 +1,5 @@
 import { createClient } from "@/utils/supabase/server";
+import type { AdminRole } from "@/types";
 
 export class AdminAuthError extends Error {
   status: number;
@@ -23,11 +24,25 @@ export async function requireAdminUser() {
     );
   }
 
-  const { data: adminRow, error: adminError } = await supabase
+  let { data: adminRow, error: adminError } = await supabase
     .from("admin_users")
-    .select("user_id, email")
+    .select("user_id, email, role")
     .eq("user_id", user.id)
     .maybeSingle();
+
+  // Attempt safe email-matched claim if pre-assigned to a shop before auth user creation
+  if (!adminError && !adminRow) {
+    const { data: claimed } = await supabase.rpc("claim_shop_admin_access");
+    if (claimed) {
+      const retry = await supabase
+        .from("admin_users")
+        .select("user_id, email, role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      adminRow = retry.data;
+      adminError = retry.error;
+    }
+  }
 
   if (adminError) {
     throw new AdminAuthError(
@@ -38,10 +53,62 @@ export async function requireAdminUser() {
 
   if (!adminRow) {
     throw new AdminAuthError(
-      "Unauthorized: This account is not registered as a shop administrator.",
+      "Unauthorized: This account is not registered as an OTOSolutions or shop administrator.",
       403
     );
   }
 
-  return { supabase, user, adminEmail: adminRow.email || user.email || "" };
+  if (
+    adminRow.role !== "platform_owner" &&
+    adminRow.role !== "shop_admin"
+  ) {
+    throw new AdminAuthError(
+      "Unauthorized: Invalid administrator role assigned to this account.",
+      403
+    );
+  }
+
+  const role: AdminRole = adminRow.role;
+
+  return {
+    supabase,
+    user,
+    adminEmail: adminRow.email || user.email || "",
+    role,
+    isPlatformOwner: role === "platform_owner",
+  };
+}
+
+export async function requirePlatformOwner() {
+  const ctx = await requireAdminUser();
+  if (!ctx.isPlatformOwner) {
+    throw new AdminAuthError(
+      "Forbidden: Only the OTOSolutions platform owner can perform this action.",
+      403
+    );
+  }
+  return ctx;
+}
+
+export async function requireProfileAccess(profileId: string) {
+  const ctx = await requireAdminUser();
+  if (ctx.isPlatformOwner) {
+    return ctx;
+  }
+
+  const { data: assignment, error } = await ctx.supabase
+    .from("shop_admins")
+    .select("id")
+    .eq("profile_id", profileId)
+    .eq("user_id", ctx.user.id)
+    .maybeSingle();
+
+  if (error || !assignment) {
+    throw new AdminAuthError(
+      "Forbidden: You do not have administrative permission for this shop.",
+      403
+    );
+  }
+
+  return ctx;
 }

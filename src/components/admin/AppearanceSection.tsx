@@ -101,7 +101,7 @@ export function AppearanceSection({
                 Curated Theme Presets
               </h2>
               <p className="text-xs text-slate-500">
-                One-click themes crafted for Janta Accessories, fully
+                One-click themes crafted for your shop storefront, fully
                 customizable below.
               </p>
             </div>

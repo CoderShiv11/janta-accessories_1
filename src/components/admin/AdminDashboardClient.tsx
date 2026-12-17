@@ -1,9 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
-import { Menu, Plus } from "lucide-react";
-import { AdminTab, LinkItem, ShopProfile, AppearanceSettings, AnalyticsData, ThemeId } from "@/types";
-import { LinkInput } from "@/types";
+import React, { useMemo, useState } from "react";
+import { Menu, Plus, Store } from "lucide-react";
+import {
+  AdminRole,
+  AdminTab,
+  AppearanceSettings,
+  CreateShopInput,
+  LinkInput,
+  LinkItem,
+  ShopProfile,
+  ShopWorkspaceData,
+} from "@/types";
+import { PLATFORM_BRANDING } from "@/lib/branding";
 import { useToast } from "@/context/ToastContext";
 import { getThemePresetById } from "@/lib/themes";
 import { AdminSidebar } from "./AdminSidebar";
@@ -14,16 +23,27 @@ import { AppearanceSection } from "./AppearanceSection";
 import { PreviewSection } from "./PreviewSection";
 import { SettingsSection } from "./SettingsSection";
 import { LinkModal } from "./LinkModal";
-import { updateProfileAction, createLinkAction, updateLinkAction, deleteLinkAction, toggleLinkAction, reorderLinksAction, updateAppearanceAction, resetAnalyticsAction, logoutAction } from "@/app/actions/admin";
+import { CreateShopModal } from "./CreateShopModal";
+import {
+  assignShopAdminAction,
+  createLinkAction,
+  createShopAction,
+  deleteLinkAction,
+  deleteShopAction,
+  logoutAction,
+  removeShopAdminAction,
+  reorderLinksAction,
+  resetAnalyticsAction,
+  toggleLinkAction,
+  updateAppearanceAction,
+  updateLinkAction,
+  updateProfileAction,
+} from "@/app/actions/admin";
 
 interface AdminDashboardClientProps {
-  initialData: {
-    profile: ShopProfile;
-    links: LinkItem[];
-    appearance: AppearanceSettings;
-    analytics: AnalyticsData;
-  };
-  profileId: string;
+  initialShops: ShopWorkspaceData[];
+  role: AdminRole;
+  adminEmail: string;
 }
 
 const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
@@ -41,7 +61,7 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   },
   appearance: {
     title: "Design Studio",
-    subtitle: "Customize your store front appearance",
+    subtitle: "Customize your storefront appearance",
   },
   preview: {
     title: "Live Preview",
@@ -49,24 +69,48 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   },
   settings: {
     title: "Settings",
-    subtitle: "Platform and data configuration",
+    subtitle: "Shop administrators, backups, and lifecycle",
   },
 };
 
-export function AdminDashboardClient({ initialData, profileId }: AdminDashboardClientProps) {
+export function AdminDashboardClient({
+  initialShops,
+  role,
+  adminEmail,
+}: AdminDashboardClientProps) {
   const { showToast } = useToast();
+
+  const [shops, setShops] = useState<ShopWorkspaceData[]>(initialShops);
+  const [selectedShopId, setSelectedShopId] = useState<string>(
+    initialShops[0]?.profile.id ?? ""
+  );
 
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [createShopOpen, setCreateShopOpen] = useState(false);
   const [editingLink, setEditingLink] = useState<LinkItem | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const [profile, setProfile] = useState<ShopProfile>(initialData.profile);
-  const [links, setLinks] = useState<LinkItem[]>(initialData.links);
-  const [appearance, setAppearance] = useState<AppearanceSettings>(initialData.appearance);
-  const [analytics, setAnalytics] = useState<AnalyticsData>(initialData.analytics);
+  const activeShop = useMemo(
+    () => shops.find((s) => s.profile.id === selectedShopId) ?? shops[0] ?? null,
+    [shops, selectedShopId]
+  );
+
+  const isPlatformOwner = role === "platform_owner";
+
+  const updateActiveShop = (
+    updater: (shop: ShopWorkspaceData) => ShopWorkspaceData
+  ) => {
+    if (!activeShop) return;
+    const targetId = activeShop.profile.id;
+    setShops((prev) =>
+      prev.map((s) => (s.profile.id === targetId ? updater(s) : s))
+    );
+  };
 
   const handleOpenAddModal = () => {
+    if (!activeShop) return;
     setEditingLink(null);
     setLinkModalOpen(true);
   };
@@ -76,21 +120,94 @@ export function AdminDashboardClient({ initialData, profileId }: AdminDashboardC
     setLinkModalOpen(true);
   };
 
+  const handleCreateShop = async (input: CreateShopInput) => {
+    const res = await createShopAction(input);
+    if (res.ok) {
+      setShops((prev) => [...prev, res.data]);
+      setSelectedShopId(res.data.profile.id);
+      setActiveTab("dashboard");
+      showToast("Shop created", "success", res.notice);
+    } else if (res.unauthorized) {
+      window.location.href = "/admin/login?error=unauthorized";
+    }
+    return res;
+  };
+
+  const handleDeleteShop = async () => {
+    if (!activeShop) return;
+    const targetId = activeShop.profile.id;
+    const res = await deleteShopAction(targetId);
+    if (res.ok) {
+      const remaining = shops.filter((s) => s.profile.id !== targetId);
+      setShops(remaining);
+      setSelectedShopId(remaining[0]?.profile.id ?? "");
+      setActiveTab("dashboard");
+      showToast("Shop deleted", "info");
+    } else if (res.unauthorized) {
+      window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Could not delete shop", "error", res.error);
+    }
+  };
+
+  const handleAssignAdmin = async (email: string) => {
+    if (!activeShop) return { ok: false, error: "No shop selected." };
+    const res = await assignShopAdminAction(activeShop.profile.id, email);
+    if (res.ok) {
+      updateActiveShop((s) => ({ ...s, admins: res.data }));
+    } else if (res.unauthorized) {
+      window.location.href = "/admin/login?error=unauthorized";
+    }
+    return res;
+  };
+
+  const handleRemoveAdmin = async (assignmentId: string) => {
+    if (!activeShop) return { ok: false, error: "No shop selected." };
+    const res = await removeShopAdminAction(
+      activeShop.profile.id,
+      assignmentId
+    );
+    if (res.ok) {
+      updateActiveShop((s) => ({
+        ...s,
+        admins: s.admins.filter((a) => a.id !== assignmentId),
+      }));
+      showToast("Administrator removed", "info");
+    } else if (res.unauthorized) {
+      window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Could not remove administrator", "error", res.error);
+    }
+    return res;
+  };
+
   const handleSaveLink = async (input: LinkInput) => {
+    if (!activeShop) return { ok: false, error: "No shop selected." };
+    const profileId = activeShop.profile.id;
+
     if (editingLink) {
       const res = await updateLinkAction(editingLink.id, profileId, input);
       if (res.ok) {
         showToast("Link updated", "success");
-        setLinks((prev) => prev.map((l) => (l.id === editingLink.id ? { ...l, ...res.data } : l)));
+        updateActiveShop((s) => ({
+          ...s,
+          links: s.links.map((l) =>
+            l.id === editingLink.id ? { ...l, ...res.data } : l
+          ),
+        }));
       } else if (res.unauthorized) {
         window.location.href = "/admin/login?error=unauthorized";
       }
       return res;
     }
+
     const res = await createLinkAction(profileId, input);
     if (res.ok) {
       showToast("Link added", "success");
-      setLinks((prev) => [...prev, res.data!]);
+      updateActiveShop((s) => ({
+        ...s,
+        links: [...s.links, res.data],
+      }));
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
     }
@@ -98,52 +215,78 @@ export function AdminDashboardClient({ initialData, profileId }: AdminDashboardC
   };
 
   const handleDeleteLink = async (id: string) => {
-    const res = await deleteLinkAction(id, profileId);
+    if (!activeShop) return;
+    const res = await deleteLinkAction(id, activeShop.profile.id);
     if (res.ok) {
-      setLinks((prev) => prev.filter((l) => l.id !== id));
+      updateActiveShop((s) => ({
+        ...s,
+        links: s.links.filter((l) => l.id !== id),
+      }));
       showToast("Link removed", "info");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Failed to delete link", "error", res.error);
     }
   };
 
   const handleToggleLink = async (id: string) => {
-    const target = links.find((l) => l.id === id);
+    if (!activeShop) return;
+    const target = activeShop.links.find((l) => l.id === id);
     const newActive = !target?.enabled;
-    const res = await toggleLinkAction(id, profileId, newActive);
+    const res = await toggleLinkAction(id, activeShop.profile.id, newActive);
     if (res.ok) {
-      setLinks((prev) => prev.map((l) => (l.id === id ? { ...l, enabled: newActive } : l)));
+      updateActiveShop((s) => ({
+        ...s,
+        links: s.links.map((l) =>
+          l.id === id ? { ...l, enabled: newActive } : l
+        ),
+      }));
       showToast(newActive ? "Link enabled" : "Link disabled", "info");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Failed to toggle link", "error", res.error);
     }
   };
 
   const handleReorderLinks = async (orderedIds: string[]) => {
-    const res = await reorderLinksAction(profileId, orderedIds);
+    if (!activeShop) return;
+    const res = await reorderLinksAction(activeShop.profile.id, orderedIds);
     if (res.ok) {
-      const map = new Map(links.map((l) => [l.id, l]));
-      const reordered: LinkItem[] = [];
-      for (const id of orderedIds) {
-        const found = map.get(id);
-        if (found) {
-          reordered.push(found);
-          map.delete(id);
+      updateActiveShop((s) => {
+        const map = new Map(s.links.map((l) => [l.id, l]));
+        const reordered: LinkItem[] = [];
+        for (const id of orderedIds) {
+          const found = map.get(id);
+          if (found) {
+            reordered.push(found);
+            map.delete(id);
+          }
         }
-      }
-      for (const leftover of map.values()) {
-        reordered.push(leftover);
-      }
-      setLinks(reordered.map((item, idx) => ({ ...item, order: idx })));
+        for (const leftover of map.values()) {
+          reordered.push(leftover);
+        }
+        return {
+          ...s,
+          links: reordered.map((item, idx) => ({ ...item, order: idx })),
+        };
+      });
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Failed to reorder links", "error", res.error);
     }
   };
 
   const handleUpdateProfile = async (partial: Partial<ShopProfile>) => {
-    const res = await updateProfileAction(profileId, partial);
+    if (!activeShop) return { ok: false, error: "No shop selected." };
+    const res = await updateProfileAction(activeShop.profile.id, partial);
     if (res.ok) {
-      setProfile((prev) => ({ ...prev, ...res.data }));
+      updateActiveShop((s) => ({
+        ...s,
+        profile: { ...s.profile, ...res.data },
+      }));
       showToast("Profile updated", "success");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
@@ -152,46 +295,80 @@ export function AdminDashboardClient({ initialData, profileId }: AdminDashboardC
   };
 
   const handleUpdateAppearance = async (settings: AppearanceSettings) => {
-    const res = await updateAppearanceAction(profileId, settings);
+    if (!activeShop) return { ok: false, error: "No shop selected." };
+    const res = await updateAppearanceAction(activeShop.profile.id, settings);
     if (res.ok) {
-      setAppearance(settings);
+      updateActiveShop((s) => ({ ...s, appearance: settings }));
       showToast("Appearance saved", "success");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Failed to save appearance", "error", res.error);
     }
     return res;
   };
 
   const handleResetAnalytics = async () => {
-    const res = await resetAnalyticsAction(profileId);
+    if (!activeShop) return;
+    const res = await resetAnalyticsAction(activeShop.profile.id);
     if (res.ok) {
-      setAnalytics({ totalClicks: 0, clicksByLink: {}, history: [] });
+      updateActiveShop((s) => ({
+        ...s,
+        analytics: { totalClicks: 0, clicksByLink: {}, history: [] },
+      }));
       showToast("Analytics reset", "info");
     } else if (res.unauthorized) {
       window.location.href = "/admin/login?error=unauthorized";
+    } else {
+      showToast("Failed to reset analytics", "error", res.error);
     }
   };
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     await logoutAction();
     window.location.href = "/admin/login";
   };
 
-  const handleImageUploaded = (field: "profileImage" | "coverImage", url: string) => {
-    setProfile((prev) => ({ ...prev, [field]: url }));
+  const handleImageUploaded = (
+    field: "profileImage" | "coverImage",
+    url: string
+  ) => {
+    updateActiveShop((s) => ({
+      ...s,
+      profile: { ...s.profile, [field]: url },
+    }));
   };
 
-  const activeLinksCount = links.filter((l) => l.enabled).length;
-  const headerInfo = TAB_TITLES[activeTab];
+  const activeLinksCount = activeShop
+    ? activeShop.links.filter((l) => l.enabled).length
+    : 0;
+  const headerInfo = activeShop
+    ? TAB_TITLES[activeTab]
+    : {
+        title: `${PLATFORM_BRANDING.name} Console`,
+        subtitle: PLATFORM_BRANDING.tagline,
+      };
 
   return (
     <div className="min-h-screen bg-[#F9FAFB] text-slate-900 flex flex-col lg:flex-row antialiased">
       <AdminSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        profile={profile}
+        shops={shops.map((s) => s.profile)}
+        activeShop={activeShop?.profile ?? null}
+        onSelectShop={(id) => {
+          setSelectedShopId(id);
+          setEditingLink(null);
+        }}
+        onOpenCreateShop={
+          isPlatformOwner ? () => setCreateShopOpen(true) : undefined
+        }
+        role={role}
+        adminEmail={adminEmail}
         activeLinksCount={activeLinksCount}
         onLogout={handleLogout}
+        loggingOut={loggingOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -220,14 +397,29 @@ export function AdminDashboardClient({ initialData, profileId }: AdminDashboardC
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              {activeTab !== "links" && (
+              {isPlatformOwner && (
+                <button
+                  type="button"
+                  onClick={() => setCreateShopOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
+                >
+                  <Store className="h-3.5 w-3.5 text-indigo-600" />
+                  <span className="hidden sm:inline uppercase tracking-widest">
+                    New Shop
+                  </span>
+                </button>
+              )}
+
+              {activeShop && activeTab !== "links" && (
                 <button
                   type="button"
                   onClick={handleOpenAddModal}
                   className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-slate-800 transition-all cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline uppercase tracking-widest">Add Link</span>
+                  <span className="hidden sm:inline uppercase tracking-widest">
+                    Add Link
+                  </span>
                 </button>
               )}
             </div>
@@ -236,90 +428,150 @@ export function AdminDashboardClient({ initialData, profileId }: AdminDashboardC
 
         {/* Main Workspace Content */}
         <main className="flex-1 p-6 sm:p-10 max-w-5xl w-full mx-auto">
-          {activeTab === "dashboard" && (
-            <DashboardSection
-              profile={profile}
-              links={links}
-              analytics={analytics}
-              onNavigate={setActiveTab}
-              onOpenNewLink={handleOpenAddModal}
-            />
-          )}
+          {!activeShop ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                <Store className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 text-lg font-bold text-slate-900">
+                {isPlatformOwner
+                  ? "No shops created yet"
+                  : "No shop assigned to your account"}
+              </h2>
+              <p className="mt-2 mx-auto max-w-md text-sm text-slate-500 leading-relaxed">
+                {isPlatformOwner
+                  ? `Create your first shop on ${PLATFORM_BRANDING.name} to provision its independent administrator, profile, links, and public page.`
+                  : `Your account does not have an assigned shop yet. Ask the ${PLATFORM_BRANDING.name} platform owner to assign you to a shop.`}
+              </p>
+              {isPlatformOwner && (
+                <button
+                  type="button"
+                  onClick={() => setCreateShopOpen(true)}
+                  className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Create First Shop</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {activeTab === "dashboard" && (
+                <DashboardSection
+                  profile={activeShop.profile}
+                  links={activeShop.links}
+                  analytics={activeShop.analytics}
+                  onNavigate={setActiveTab}
+                  onOpenNewLink={handleOpenAddModal}
+                />
+              )}
 
-          {activeTab === "profile" && (
-            <ProfileSection
-              profile={profile}
-              links={links}
-              appearance={appearance}
-              onSaveProfile={handleUpdateProfile}
-              onImageUploaded={handleImageUploaded}
-              onUnauthorized={() => window.location.href = "/admin/login?error=unauthorized"}
-            />
-          )}
+              {activeTab === "profile" && (
+                <ProfileSection
+                  profile={activeShop.profile}
+                  links={activeShop.links}
+                  appearance={activeShop.appearance}
+                  onSaveProfile={handleUpdateProfile}
+                  onImageUploaded={handleImageUploaded}
+                  onUnauthorized={() =>
+                    (window.location.href = "/admin/login?error=unauthorized")
+                  }
+                />
+              )}
 
-          {activeTab === "links" && (
-            <LinksSection
-              profile={profile}
-              links={links}
-              appearance={appearance}
-              analytics={analytics}
-              onAddNew={handleOpenAddModal}
-              onEdit={handleOpenEditModal}
-              onDelete={handleDeleteLink}
-              onToggle={handleToggleLink}
-              onReorder={handleReorderLinks}
-            />
-          )}
+              {activeTab === "links" && (
+                <LinksSection
+                  profile={activeShop.profile}
+                  links={activeShop.links}
+                  appearance={activeShop.appearance}
+                  analytics={activeShop.analytics}
+                  onAddNew={handleOpenAddModal}
+                  onEdit={handleOpenEditModal}
+                  onDelete={handleDeleteLink}
+                  onToggle={handleToggleLink}
+                  onReorder={handleReorderLinks}
+                />
+              )}
 
-          {activeTab === "appearance" && (
-            <AppearanceSection
-              profile={profile}
-              links={links}
-              appearance={appearance}
-              onUpdateAppearance={(partial) => handleUpdateAppearance({ ...appearance, ...partial })}
-              onApplyPreset={(themeId) => {
-                const preset = getThemePresetById(themeId);
-                handleUpdateAppearance({ ...appearance, ...preset.settings });
-              }}
-            />
-          )}
+              {activeTab === "appearance" && (
+                <AppearanceSection
+                  profile={activeShop.profile}
+                  links={activeShop.links}
+                  appearance={activeShop.appearance}
+                  onUpdateAppearance={(partial) =>
+                    handleUpdateAppearance({
+                      ...activeShop.appearance,
+                      ...partial,
+                    })
+                  }
+                  onApplyPreset={(themeId) => {
+                    const preset = getThemePresetById(themeId);
+                    handleUpdateAppearance({
+                      ...activeShop.appearance,
+                      ...preset.settings,
+                    });
+                  }}
+                />
+              )}
 
-          {activeTab === "preview" && (
-            <PreviewSection
-              profile={profile}
-              links={links}
-              appearance={appearance}
-            />
-          )}
+              {activeTab === "preview" && (
+                <PreviewSection
+                  profile={activeShop.profile}
+                  links={activeShop.links}
+                  appearance={activeShop.appearance}
+                />
+              )}
 
-          {activeTab === "settings" && (
-            <SettingsSection
-              store={{ profile, links, appearance, analytics }}
-              onResetAnalytics={handleResetAnalytics}
-            />
+              {activeTab === "settings" && (
+                <SettingsSection
+                  store={{
+                    profile: activeShop.profile,
+                    links: activeShop.links,
+                    appearance: activeShop.appearance,
+                    analytics: activeShop.analytics,
+                  }}
+                  admins={activeShop.admins}
+                  role={role}
+                  onResetAnalytics={handleResetAnalytics}
+                  onAssignAdmin={handleAssignAdmin}
+                  onRemoveAdmin={handleRemoveAdmin}
+                  onDeleteShop={handleDeleteShop}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
 
-      {/* Add / Edit Link Modal */}
-      <LinkModal
-        open={linkModalOpen}
-        editingLink={editingLink}
-        appearance={appearance}
-        isTitleUnique={(title, excludeId) => {
-          const normalized = title.trim().toLowerCase();
-          if (!normalized) return false;
-          return !links.some(
-            (link) =>
-              link.id !== excludeId && link.title.trim().toLowerCase() === normalized
-          );
-        }}
-        onSave={handleSaveLink}
-        onClose={() => {
-          setLinkModalOpen(false);
-          setEditingLink(null);
-        }}
-      />
+      {activeShop && (
+        <LinkModal
+          open={linkModalOpen}
+          editingLink={editingLink}
+          appearance={activeShop.appearance}
+          isTitleUnique={(title, excludeId) => {
+            const normalized = title.trim().toLowerCase();
+            if (!normalized) return false;
+            return !activeShop.links.some(
+              (link) =>
+                link.id !== excludeId &&
+                link.title.trim().toLowerCase() === normalized
+            );
+          }}
+          onSave={handleSaveLink}
+          onClose={() => {
+            setLinkModalOpen(false);
+            setEditingLink(null);
+          }}
+        />
+      )}
+
+      {isPlatformOwner && (
+        <CreateShopModal
+          open={createShopOpen}
+          onClose={() => setCreateShopOpen(false)}
+          onCreate={handleCreateShop}
+        />
+      )}
     </div>
   );
 }

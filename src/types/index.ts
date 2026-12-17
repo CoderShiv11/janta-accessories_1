@@ -128,6 +128,37 @@ export interface SmartLinkStore {
   };
 }
 
+export type AdminRole = "platform_owner" | "shop_admin";
+
+export interface ShopAdminAssignment {
+  id: string;
+  profileId: string;
+  userId: string | null;
+  email: string;
+  createdAt: string;
+}
+
+export interface ShopWorkspaceData {
+  profile: ShopProfile;
+  links: LinkItem[];
+  appearance: AppearanceSettings;
+  analytics: AnalyticsData;
+  admins: ShopAdminAssignment[];
+}
+
+export interface CreateShopInput {
+  shopName: string;
+  username: string;
+  tagline?: string;
+  category?: string;
+  description?: string;
+  address?: string;
+  phone?: string;
+  adminEmail: string;
+  adminPassword?: string;
+  isPublished?: boolean;
+}
+
 export type AdminTab =
   | "dashboard"
   | "profile"

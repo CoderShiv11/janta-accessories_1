@@ -16,7 +16,7 @@ export function SafeImage({
   src,
   alt,
   className = "",
-  fallbackText = "JA",
+  fallbackText = "OS",
   fallbackClassName = "",
   fallbackIcon,
 }: SafeImageProps) {

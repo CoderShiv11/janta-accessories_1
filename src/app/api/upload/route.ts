@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { AdminAuthError, requireAdminUser } from "@/lib/auth-server";
+import { AdminAuthError, requireProfileAccess } from "@/lib/auth-server";
 
 const BUCKET = "shop-media";
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -28,7 +28,6 @@ function extractBucketObjectPath(publicUrl: string): string | null {
 
 export async function POST(request: NextRequest) {
   try {
-    const { supabase } = await requireAdminUser();
     const formData = await request.formData();
 
     const file = formData.get("file");
@@ -41,6 +40,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const { supabase } = await requireProfileAccess(profileId);
 
     if (kind !== "avatar" && kind !== "cover" && kind !== "background") {
       return NextResponse.json(
@@ -176,7 +177,6 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { supabase } = await requireAdminUser();
     const body = (await request.json()) as {
       profileId?: string;
       kind?: UploadKind;
@@ -193,6 +193,8 @@ export async function DELETE(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const { supabase } = await requireProfileAccess(profileId);
 
     if (kind !== "avatar" && kind !== "cover" && kind !== "background") {
       return NextResponse.json(
