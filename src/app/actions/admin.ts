@@ -13,7 +13,9 @@ import { THEME_PRESETS } from "@/lib/themes";
 import { isSafeImageSource, validateLinkUrl } from "@/lib/url";
 import { createServiceRoleClient } from "@/utils/supabase/server";
 import {
+  AnalyticsData,
   AppearanceSettings,
+  ClickEvent,
   CreateShopInput,
   LinkInput,
   LinkItem,
@@ -41,6 +43,19 @@ const VALID_PLATFORMS = new Set<PlatformType>([
   "linkedin",
   "custom",
 ]);
+
+function isSafeCssValue(val: string | undefined): boolean {
+  if (!val) return true;
+  const lower = val.toLowerCase();
+  if (
+    lower.includes("url(") ||
+    lower.includes("expression(") ||
+    /[;{}<>\\]/.test(val)
+  ) {
+    return false;
+  }
+  return val.length <= 240;
+}
 
 const DEFAULT_THEME =
   THEME_PRESETS.find((t) => t.id === "minimal-white")?.settings ??
@@ -459,7 +474,7 @@ export async function updateProfileAction(
       return { ok: false, error: "Invalid profile identifier." };
     }
 
-    const { supabase } = await requireProfileAccess(profileId);
+    const { supabase, isPlatformOwner } = await requireProfileAccess(profileId);
 
     const updatePayload: Record<string, unknown> = {};
 
@@ -539,10 +554,10 @@ export async function updateProfileAction(
     if (partial.category !== undefined) {
       updatePayload.category = partial.category.trim().slice(0, 100);
     }
-    if (partial.verifiedBadge !== undefined) {
+    if (partial.verifiedBadge !== undefined && isPlatformOwner) {
       updatePayload.verified_badge = Boolean(partial.verifiedBadge);
     }
-    if (partial.isPublished !== undefined) {
+    if (partial.isPublished !== undefined && isPlatformOwner) {
       updatePayload.is_published = Boolean(partial.isPublished);
     }
 
@@ -625,6 +640,15 @@ export async function createLinkAction(
       -1
     );
 
+    const customBgColor = input.customBgColor?.trim() || null;
+    const customTextColor = input.customTextColor?.trim() || null;
+    if (
+      (customBgColor && !isSafeCssValue(customBgColor)) ||
+      (customTextColor && !isSafeCssValue(customTextColor))
+    ) {
+      return { ok: false, error: "Invalid link color value." };
+    }
+
     const { data, error } = await supabase
       .from("links")
       .insert({
@@ -637,8 +661,8 @@ export async function createLinkAction(
         is_active: Boolean(input.enabled),
         display_order: maxOrder + 1,
         featured: Boolean(input.featured),
-        custom_bg_color: input.customBgColor?.trim() || null,
-        custom_text_color: input.customTextColor?.trim() || null,
+        custom_bg_color: customBgColor,
+        custom_text_color: customTextColor,
       })
       .select("*")
       .single();
@@ -746,10 +770,18 @@ export async function updateLinkAction(
       payload.featured = Boolean(input.featured);
     }
     if ("customBgColor" in input) {
-      payload.custom_bg_color = input.customBgColor?.trim() || null;
+      const val = input.customBgColor?.trim() || null;
+      if (val && !isSafeCssValue(val)) {
+        return { ok: false, error: "Invalid link background color value." };
+      }
+      payload.custom_bg_color = val;
     }
     if ("customTextColor" in input) {
-      payload.custom_text_color = input.customTextColor?.trim() || null;
+      const val = input.customTextColor?.trim() || null;
+      if (val && !isSafeCssValue(val)) {
+        return { ok: false, error: "Invalid link text color value." };
+      }
+      payload.custom_text_color = val;
     }
 
     const { data, error } = await supabase
@@ -927,6 +959,24 @@ export async function updateAppearanceAction(
       return { ok: false, error: "Invalid background image URL." };
     }
 
+    const cssFields = [
+      settings.backgroundColor,
+      settings.backgroundGradient,
+      settings.buttonBgColor,
+      settings.buttonTextColor,
+      settings.buttonBorderColor,
+      settings.textColor,
+      settings.mutedTextColor,
+      settings.accentColor,
+      settings.cardBgColor,
+    ];
+    if (cssFields.some((v) => !isSafeCssValue(v))) {
+      return {
+        ok: false,
+        error: "Invalid color or gradient value in appearance settings.",
+      };
+    }
+
     const { error } = await supabase.from("appearance").upsert(
       {
         profile_id: profileId,
@@ -970,6 +1020,79 @@ export async function updateAppearanceAction(
     if (prof?.username) revalidatePath(`/${prof.username}`);
     revalidatePath("/admin");
     return { ok: true };
+  } catch (err) {
+    return handleAuthOrError(err);
+  }
+}
+
+export async function refreshShopAnalyticsAction(
+  profileId: string
+): Promise<ActionResult<AnalyticsData>> {
+  try {
+    if (!UUID_REGEX.test(profileId)) {
+      return { ok: false, error: "Invalid profile identifier." };
+    }
+
+    const { supabase } = await requireProfileAccess(profileId);
+
+    const { data: linkRows, error: linksErr } = await supabase
+      .from("links")
+      .select("id, title, platform")
+      .eq("profile_id", profileId);
+
+    if (linksErr) {
+      return { ok: false, error: linksErr.message };
+    }
+
+    const links = linkRows ?? [];
+    if (links.length === 0) {
+      return {
+        ok: true,
+        data: { totalClicks: 0, clicksByLink: {}, history: [] },
+      };
+    }
+
+    const linkIds = links.map((l) => l.id);
+    const linkLookup = new Map(links.map((l) => [l.id, l]));
+
+    const { data: clickRows, error: clicksErr } = await supabase
+      .from("link_clicks")
+      .select("id, link_id, clicked_at")
+      .in("link_id", linkIds)
+      .order("clicked_at", { ascending: false })
+      .limit(5000);
+
+    if (clicksErr) {
+      return { ok: false, error: clicksErr.message };
+    }
+
+    const rows = clickRows ?? [];
+    const clicksByLink: Record<string, number> = {};
+    for (const r of rows) {
+      clicksByLink[r.link_id] = (clicksByLink[r.link_id] ?? 0) + 1;
+    }
+
+    const history: ClickEvent[] = rows.slice(0, 50).map((r) => {
+      const link = linkLookup.get(r.link_id);
+      return {
+        id: r.id,
+        linkId: r.link_id,
+        linkTitle: link?.title ?? "Link",
+        platform: (VALID_PLATFORMS.has(link?.platform as PlatformType)
+          ? link?.platform
+          : "custom") as PlatformType,
+        timestamp: r.clicked_at,
+      };
+    });
+
+    return {
+      ok: true,
+      data: {
+        totalClicks: rows.length,
+        clicksByLink,
+        history,
+      },
+    };
   } catch (err) {
     return handleAuthOrError(err);
   }

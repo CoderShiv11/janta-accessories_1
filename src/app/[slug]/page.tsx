@@ -6,7 +6,7 @@ import { PLATFORM_BRANDING } from "@/lib/branding";
 import { getPublicShopBySlug } from "@/lib/supabase-data";
 import { PublicPageClient } from "@/components/public/PublicPageClient";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 interface ShopPageProps {
   params: Promise<{ slug: string }>;

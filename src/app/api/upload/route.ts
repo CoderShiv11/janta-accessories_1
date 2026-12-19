@@ -9,7 +9,6 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
-  "image/svg+xml": "svg",
 };
 
 const UUID_REGEX =
@@ -17,13 +16,61 @@ const UUID_REGEX =
 
 type UploadKind = "avatar" | "cover" | "background";
 
+function matchesImageMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
+  if (bytes.length < 12) return false;
+  if (mimeType === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === "image/png") {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/gif") {
+    return (
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38 &&
+      (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+      bytes[5] === 0x61
+    );
+  }
+  if (mimeType === "image/webp") {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
 function extractBucketObjectPath(publicUrl: string): string | null {
   if (!publicUrl) return null;
   const marker = `/storage/v1/object/public/${BUCKET}/`;
   const idx = publicUrl.indexOf(marker);
   if (idx === -1) return null;
   const rawPath = publicUrl.slice(idx + marker.length).split("?")[0];
-  return decodeURIComponent(rawPath);
+  try {
+    const decoded = decodeURIComponent(rawPath);
+    if (decoded.includes("..") || decoded.includes("\\")) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -62,7 +109,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Unsupported image type. Allowed formats: JPG, PNG, WebP, GIF, and SVG.",
+            "Unsupported image type. Allowed formats: JPG, PNG, WebP, and GIF.",
         },
         { status: 400 }
       );
@@ -99,6 +146,17 @@ export async function POST(request: NextRequest) {
       .slice(2, 7)}.${ext}`;
 
     const arrayBuffer = await file.arrayBuffer();
+    const headerBytes = new Uint8Array(arrayBuffer.slice(0, 16));
+    if (!matchesImageMagicBytes(headerBytes, file.type)) {
+      return NextResponse.json(
+        {
+          error:
+            "File content does not match a valid JPG, PNG, WebP, or GIF image.",
+        },
+        { status: 400 }
+      );
+    }
+
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
       .upload(filePath, arrayBuffer, {
@@ -151,9 +209,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Best-effort cleanup of replaced file in shop-media bucket
+    // Best-effort cleanup of replaced file in shop-media bucket (scoped to this shop's prefix)
     const oldPath = extractBucketObjectPath(previousUrl);
-    if (oldPath && oldPath !== filePath) {
+    if (
+      oldPath &&
+      oldPath !== filePath &&
+      oldPath.startsWith(`profiles/${profileId}/`)
+    ) {
       await supabase.storage.from(BUCKET).remove([oldPath]);
     }
 
@@ -205,6 +267,12 @@ export async function DELETE(request: NextRequest) {
 
     const storagePath = extractBucketObjectPath(currentUrl);
     if (storagePath) {
+      if (!storagePath.startsWith(`profiles/${profileId}/`)) {
+        return NextResponse.json(
+          { error: "Forbidden: Image path does not belong to this shop." },
+          { status: 403 }
+        );
+      }
       const { error: removeErr } = await supabase.storage
         .from(BUCKET)
         .remove([storagePath]);

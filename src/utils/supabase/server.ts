@@ -35,6 +35,16 @@ export async function createClient() {
   });
 }
 
+export function createPublicClient() {
+  const { url, anonKey } = requireSupabasePublicConfig();
+  return createSupabaseClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
 export function createServiceRoleClient() {
   const { url } = requireSupabasePublicConfig();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

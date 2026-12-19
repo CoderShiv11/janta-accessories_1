@@ -16,12 +16,22 @@ export function PublicPageClient({
   appearance,
 }: PublicPageClientProps) {
   const handleLinkClick = useCallback((linkId: string) => {
+    if (!linkId) return;
+    const payload = JSON.stringify({ linkId });
     try {
       void fetch("/api/clicks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ linkId }),
+        body: payload,
         keepalive: true,
+      }).catch(() => {
+        if (
+          typeof navigator !== "undefined" &&
+          typeof navigator.sendBeacon === "function"
+        ) {
+          const blob = new Blob([payload], { type: "application/json" });
+          navigator.sendBeacon("/api/clicks", blob);
+        }
       });
     } catch {
       // Never block external link navigation if tracking request fails

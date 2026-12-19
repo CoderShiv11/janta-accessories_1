@@ -1,11 +1,20 @@
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 export function readAndCompressImage(
   file: File,
   maxDimension = 800,
   quality = 0.82
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) {
-      reject(new Error("Please select a valid image file."));
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      reject(
+        new Error("Unsupported image format. Please upload JPG, PNG, WebP, or GIF.")
+      );
       return;
     }
 
@@ -15,12 +24,6 @@ export function readAndCompressImage(
       const result = typeof reader.result === "string" ? reader.result : "";
       if (!result) {
         reject(new Error("Empty image data."));
-        return;
-      }
-
-      // Preserve SVG directly if small
-      if (file.type === "image/svg+xml" && file.size < 150_000) {
-        resolve(result);
         return;
       }
 

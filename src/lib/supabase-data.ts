@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AdminRole,
@@ -19,7 +20,7 @@ import {
 } from "@/types";
 import { THEME_PRESETS } from "./themes";
 import { getSupabasePublicConfig } from "@/utils/supabase/config";
-import { createClient } from "@/utils/supabase/server";
+import { createPublicClient } from "@/utils/supabase/server";
 
 const DEFAULT_THEME =
   THEME_PRESETS.find((t) => t.id === "dark-premium")?.settings ??
@@ -236,7 +237,7 @@ export type PublishedShopsResult =
   | { status: "unconfigured"; error: string }
   | { status: "error"; error: string };
 
-export async function getPublishedShops(): Promise<PublishedShopsResult> {
+export const getPublishedShops = cache(async (): Promise<PublishedShopsResult> => {
   if (!getSupabasePublicConfig()) {
     return {
       status: "unconfigured",
@@ -246,10 +247,12 @@ export async function getPublishedShops(): Promise<PublishedShopsResult> {
   }
 
   try {
-    const supabase = await createClient();
+    const supabase = createPublicClient();
     const { data, error } = await supabase
       .from("profiles")
-      .select("*")
+      .select(
+        "id, shop_name, username, tagline, description, address, profile_image, category, verified_badge, is_published, created_at"
+      )
       .eq("is_published", true)
       .order("created_at", { ascending: false })
       .returns<DbProfileRow[]>();
@@ -268,7 +271,7 @@ export async function getPublishedShops(): Promise<PublishedShopsResult> {
       error: err instanceof Error ? err.message : "Failed to load shops.",
     };
   }
-}
+});
 
 export type PublicShopResult =
   | {
@@ -281,9 +284,9 @@ export type PublicShopResult =
   | { status: "not_found" }
   | { status: "error"; error: string };
 
-export async function getPublicShopBySlug(
+export const getPublicShopBySlug = cache(async (
   slug: string
-): Promise<PublicShopResult> {
+): Promise<PublicShopResult> => {
   if (!getSupabasePublicConfig()) {
     return {
       status: "unconfigured",
@@ -298,7 +301,7 @@ export async function getPublicShopBySlug(
   }
 
   try {
-    const supabase = await createClient();
+    const supabase = createPublicClient();
 
     const { data: profileRow, error: profileError } = await supabase
       .from("profiles")
@@ -353,7 +356,7 @@ export async function getPublicShopBySlug(
       error: err instanceof Error ? err.message : "Failed to load shop data.",
     };
   }
-}
+});
 
 export async function getAdminConsoleData(
   supabase: SupabaseClient,

@@ -118,12 +118,7 @@ export function isSafeImageSource(raw: string | null | undefined): boolean {
     return !trimmed.startsWith("//");
   }
 
-  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
-    return true;
-  }
-
-  // Also allow URL-encoded SVG data URIs created internally
-  if (/^data:image\/svg\+xml[,;]/i.test(trimmed) && !trimmed.toLowerCase().includes("<script")) {
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
     return true;
   }
 

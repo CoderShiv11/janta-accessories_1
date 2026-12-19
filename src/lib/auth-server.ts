@@ -30,8 +30,8 @@ export async function requireAdminUser() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  // Attempt safe email-matched claim if pre-assigned to a shop before auth user creation
-  if (!adminError && !adminRow) {
+  // Attempt safe email-matched claim only for verified emails
+  if (!adminError && !adminRow && user.email_confirmed_at) {
     const { data: claimed } = await supabase.rpc("claim_shop_admin_access");
     if (claimed) {
       const retry = await supabase

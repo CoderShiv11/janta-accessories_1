@@ -11,7 +11,7 @@ import { PLATFORM_BRANDING } from "@/lib/branding";
 import { getPublishedShops } from "@/lib/supabase-data";
 import { SafeImage } from "@/components/ui/SafeImage";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function PlatformHomePage() {
   const result = await getPublishedShops();

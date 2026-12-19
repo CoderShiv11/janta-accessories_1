@@ -176,7 +176,7 @@ function LoginFormContent() {
         .eq("user_id", data.user.id)
         .maybeSingle();
 
-      if (!adminErr && !adminRow) {
+      if (!adminErr && !adminRow && data.user.email_confirmed_at) {
         const { data: claimed, error: claimErr } = await supabase.rpc(
           "claim_shop_admin_access"
         );

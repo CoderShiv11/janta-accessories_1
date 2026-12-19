@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Building2,
   ExternalLink,
+  MousePointerClick,
   Pencil,
   Power,
   Trash2,
@@ -17,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface ShopDirectoryPanelProps {
   shops: ShopProfile[];
+  clicksByShop?: Record<string, number>;
   activeShopId: string;
   isPlatformOwner: boolean;
   onSelectShop: (shopId: string) => void;
@@ -29,6 +31,7 @@ interface ShopDirectoryPanelProps {
 
 export function ShopDirectoryPanel({
   shops,
+  clicksByShop,
   activeShopId,
   isPlatformOwner,
   onSelectShop,
@@ -129,9 +132,20 @@ export function ShopDirectoryPanel({
                           {isLive ? "Live" : "Suspended"}
                         </span>
                       </div>
-                      <p className="truncate text-xs text-slate-500">
-                        /{shop.username || "shop"}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="truncate">/{shop.username || "shop"}</span>
+                        {clicksByShop && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 tabular-nums shrink-0">
+                            <MousePointerClick className="h-2.5 w-2.5" />
+                            <span>
+                              {clicksByShop[shop.id] ?? 0}{" "}
+                              {(clicksByShop[shop.id] ?? 0) === 1
+                                ? "click"
+                                : "clicks"}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
 

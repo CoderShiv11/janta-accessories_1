@@ -22,6 +22,7 @@ import {
 import {
   getSafeExternalHref,
   isHttpProtocol,
+  isSafeImageSource,
   validateLinkUrl,
 } from "@/lib/url";
 import { PLATFORM_BRANDING } from "@/lib/branding";
@@ -54,42 +55,72 @@ export function PublicLandingView({
   const mutedColor = appearance.mutedTextColor || "#71717A";
   const accentColor = appearance.accentColor || "#09090B";
 
+  const hasCoverBanner =
+    Boolean(profile.showCoverImage) && isSafeImageSource(profile.coverImage);
+
   return (
     <div
       className={`relative w-full ${
-        isPreview ? "min-h-full" : "min-h-screen"
-      } ${fontClass} antialiased text-slate-900 bg-[#FAFAFA] flex flex-col items-center justify-between selection:bg-slate-200`}
-      style={{
-        backgroundColor: containerBg,
-        color: textColor,
-      }}
+        isPreview
+          ? "min-h-full p-2.5 sm:p-3 bg-slate-100"
+          : "min-h-screen py-6 px-3 sm:py-10 sm:px-4 bg-slate-100"
+      } ${fontClass} antialiased flex flex-col items-center justify-center selection:bg-slate-200`}
     >
-      {/* Main Container */}
-      <div className="w-full max-w-md mx-auto px-4 py-10 sm:py-14 flex flex-col items-center flex-1">
-
-        {/* Profile / Store Header Section */}
-        <header className="w-full flex flex-col items-center text-center space-y-4 mb-8">
-          {/* Avatar / Store Logo */}
-          <div className="relative">
-            <div
-              className={`h-24 w-24 sm:h-28 sm:w-28 overflow-hidden bg-slate-100 border border-slate-200/80 shadow-sm ${
-                appearance.profileShape === "circle"
-                  ? "rounded-full"
-                  : appearance.profileShape === "square"
-                  ? "rounded-md"
-                  : "rounded-2xl"
-              }`}
-            >
-              <SafeImage
-                src={
-                  profile.profileImage || PLATFORM_BRANDING.defaultShopImagePath
-                }
-                alt={profile.shopName || "Shop"}
-                className="h-full w-full object-cover"
-                fallbackText={profile.shopName || "SH"}
-              />
-            </div>
+      {/* Framed Shop Card */}
+      <div
+        className={`w-full max-w-md mx-auto flex flex-col overflow-hidden border border-slate-200/90 shadow-xl shadow-slate-900/5 ${
+          isPreview ? "rounded-2xl min-h-full" : "rounded-3xl"
+        }`}
+        style={{
+          backgroundColor: containerBg,
+          color: textColor,
+        }}
+      >
+        {/* Auto-Sizing Cover Banner (flush to top of frame) */}
+        {hasCoverBanner && (
+          <div className="w-full aspect-[3/1] sm:aspect-[16/5] overflow-hidden bg-slate-100 border-b border-slate-200/70">
+            <SafeImage
+              src={profile.coverImage}
+              alt={`${profile.shopName || "Shop"} banner`}
+              className="h-full w-full object-cover object-center"
+              fallbackText={profile.shopName || "SH"}
+            />
           </div>
+        )}
+
+        {/* Inner Frame Body */}
+        <div
+          className={`px-5 sm:px-7 ${
+            hasCoverBanner ? "pb-7 pt-0" : "py-8 sm:py-9"
+          } flex flex-col items-center flex-1`}
+        >
+          {/* Profile / Store Header Section */}
+          <header className="w-full flex flex-col items-center text-center space-y-4 mb-8">
+            {/* Avatar / Store Logo */}
+            <div className={`relative ${hasCoverBanner ? "-mt-12 sm:-mt-14" : ""}`}>
+              <div
+                className={`h-24 w-24 sm:h-28 sm:w-28 overflow-hidden bg-slate-100 shadow-md ${
+                  hasCoverBanner
+                    ? "ring-4 ring-white border border-slate-200/80"
+                    : "border border-slate-200/80 shadow-sm"
+                } ${
+                  appearance.profileShape === "circle"
+                    ? "rounded-full"
+                    : appearance.profileShape === "square"
+                    ? "rounded-md"
+                    : "rounded-2xl"
+                }`}
+              >
+                <SafeImage
+                  src={
+                    profile.profileImage || PLATFORM_BRANDING.defaultShopImagePath
+                  }
+                  alt={profile.shopName || "Shop"}
+                  className="h-full w-full object-cover"
+                  fallbackText={profile.shopName || "SH"}
+                />
+              </div>
+            </div>
 
           {/* Business Info */}
           <div className="space-y-1.5 max-w-xs sm:max-w-sm">
@@ -237,20 +268,21 @@ export function PublicLandingView({
           )}
         </main>
 
-        {/* Shop & Platform Attribution Footer */}
-        <footer className="w-full mt-12 pt-6 border-t border-slate-200/60 flex flex-col items-center space-y-2 text-center">
-          <p className="text-xs font-medium text-slate-500">
-            © {new Date().getFullYear()} {profile.shopName || "Shop"}. All rights reserved.
-          </p>
-          <a
-            href={PLATFORM_BRANDING.websiteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors"
-          >
-            Powered by {PLATFORM_BRANDING.name} · {PLATFORM_BRANDING.identity}
-          </a>
-        </footer>
+          {/* Shop & Platform Attribution Footer */}
+          <footer className="w-full mt-10 pt-5 border-t border-slate-200/60 flex flex-col items-center space-y-1.5 text-center">
+            <p className="text-xs font-medium text-slate-500">
+              © {new Date().getFullYear()} {profile.shopName || "Shop"}. All rights reserved.
+            </p>
+            <a
+              href={PLATFORM_BRANDING.websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors"
+            >
+              Powered by {PLATFORM_BRANDING.name} · {PLATFORM_BRANDING.identity}
+            </a>
+          </footer>
+        </div>
       </div>
     </div>
   );

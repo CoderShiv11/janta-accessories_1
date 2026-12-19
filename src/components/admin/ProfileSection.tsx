@@ -30,7 +30,6 @@ const ALLOWED_TYPES = new Set([
   "image/png",
   "image/webp",
   "image/gif",
-  "image/svg+xml",
 ]);
 
 interface ProfileSectionProps {
@@ -133,7 +132,7 @@ export function ProfileSection({
       showToast(
         "Unsupported image format",
         "error",
-        "Please upload JPG, PNG, WebP, GIF, or SVG."
+        "Please upload JPG, PNG, WebP, or GIF."
       );
       return;
     }
@@ -436,7 +435,7 @@ export function ProfileSection({
                 Profile Picture &amp; Cover Banner (Supabase Storage)
               </h2>
               <p className="text-xs text-slate-500">
-                Upload JPG, PNG, WebP, GIF, or SVG up to 5 MB directly to the
+                Upload JPG, PNG, WebP, or GIF up to 5 MB directly to the
                 shop-media bucket.
               </p>
             </div>
@@ -469,7 +468,7 @@ export function ProfileSection({
                 <input
                   ref={avatarInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -533,11 +532,11 @@ export function ProfileSection({
 
             {draft.showCoverImage && (
               <div className="space-y-2.5">
-                <div className="h-24 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                <div className="aspect-[3/1] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
                   <SafeImage
                     src={draft.coverImage}
                     alt="Cover banner preview"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover object-center"
                     fallbackText={draft.shopName}
                   />
                 </div>
@@ -554,7 +553,7 @@ export function ProfileSection({
                   <input
                     ref={coverInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];

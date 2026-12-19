@@ -16,6 +16,7 @@ import {
   MousePointerClick,
   Palette,
   Plus,
+  RefreshCw,
   Store,
 } from "lucide-react";
 import { AdminTab, AnalyticsData, LinkItem, ShopProfile } from "@/types";
@@ -26,12 +27,16 @@ import { ShopDirectoryPanel } from "./ShopDirectoryPanel";
 interface DashboardSectionProps {
   profile: ShopProfile;
   shops?: ShopProfile[];
+  clicksByShop?: Record<string, number>;
   isPlatformOwner?: boolean;
   onSelectShop?: (shopId: string) => void;
   onToggleShopStatus?: (shopId: string, isPublished: boolean) => Promise<void>;
   onDeleteShop?: (shopId: string) => Promise<void>;
   links: LinkItem[];
   analytics: AnalyticsData;
+  analyticsError?: string;
+  onRefreshAnalytics?: () => Promise<void>;
+  refreshingAnalytics?: boolean;
   onNavigate: (tab: AdminTab) => void;
   onOpenNewLink: () => void;
 }
@@ -39,12 +44,16 @@ interface DashboardSectionProps {
 export function DashboardSection({
   profile,
   shops = [],
+  clicksByShop,
   isPlatformOwner = false,
   onSelectShop,
   onToggleShopStatus,
   onDeleteShop,
   links,
   analytics,
+  analyticsError,
+  onRefreshAnalytics,
+  refreshingAnalytics = false,
   onNavigate,
   onOpenNewLink,
 }: DashboardSectionProps) {
@@ -128,6 +137,7 @@ export function DashboardSection({
         onDeleteShop && (
           <ShopDirectoryPanel
             shops={shops}
+            clicksByShop={clicksByShop}
             activeShopId={profile.id}
             isPlatformOwner={isPlatformOwner}
             onSelectShop={onSelectShop}
@@ -296,13 +306,39 @@ export function DashboardSection({
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
-              <Activity className="h-3 w-3 text-emerald-600" />
-              Supabase Live
-            </span>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              {onRefreshAnalytics && (
+                <button
+                  type="button"
+                  disabled={refreshingAnalytics}
+                  onClick={() => void onRefreshAnalytics()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${
+                      refreshingAnalytics ? "animate-spin text-indigo-600" : ""
+                    }`}
+                  />
+                  <span>{refreshingAnalytics ? "Refreshing..." : "Refresh"}</span>
+                </button>
+              )}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+                <Activity className="h-3 w-3 text-emerald-600" />
+                Supabase Live
+              </span>
+            </div>
           </div>
 
           {/* Most Popular Link Highlight */}
+          {analyticsError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+            >
+              <strong>Analytics error:</strong> {analyticsError}
+            </div>
+          )}
+
           <div className="mb-5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Menu, Plus, Store } from "lucide-react";
 import {
   AdminRole,
@@ -32,6 +32,7 @@ import {
   deleteLinkAction,
   deleteShopAction,
   logoutAction,
+  refreshShopAnalyticsAction,
   removeShopAdminAction,
   reorderLinksAction,
   resetAnalyticsAction,
@@ -93,11 +94,56 @@ export function AdminDashboardClient({
   const [createShopOpen, setCreateShopOpen] = useState(false);
   const [editingLink, setEditingLink] = useState<LinkItem | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
+
+  const clicksByShop = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of shops) {
+      map[s.profile.id] = s.analytics.totalClicks;
+    }
+    return map;
+  }, [shops]);
 
   const activeShop = useMemo(
     () => shops.find((s) => s.profile.id === selectedShopId) ?? shops[0] ?? null,
     [shops, selectedShopId]
   );
+
+  const activeShopId = activeShop?.profile.id ?? "";
+
+  useEffect(() => {
+    if (activeTab !== "dashboard" || !activeShopId) return;
+    let cancelled = false;
+    setRefreshingAnalytics(true);
+    setAnalyticsError("");
+    refreshShopAnalyticsAction(activeShopId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setShops((prev) =>
+            prev.map((s) =>
+              s.profile.id === activeShopId ? { ...s, analytics: res.data } : s
+            )
+          );
+        } else {
+          setAnalyticsError(res.error);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAnalyticsError(
+            err instanceof Error ? err.message : "Could not load analytics."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRefreshingAnalytics(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, activeShopId]);
 
   const isPlatformOwner = role === "platform_owner";
 
@@ -336,6 +382,30 @@ export function AdminDashboardClient({
     return res;
   };
 
+  const handleRefreshAnalytics = async (targetShopId?: string) => {
+    const shopId = targetShopId ?? activeShop?.profile.id;
+    if (!shopId) return;
+    setRefreshingAnalytics(true);
+    setAnalyticsError("");
+    try {
+      const res = await refreshShopAnalyticsAction(shopId);
+      if (res.ok) {
+        setShops((prev) =>
+          prev.map((s) =>
+            s.profile.id === shopId ? { ...s, analytics: res.data } : s
+          )
+        );
+      } else if (res.unauthorized) {
+        window.location.href = "/admin/login?error=unauthorized";
+      } else {
+        setAnalyticsError(res.error);
+        showToast("Could not refresh analytics", "error", res.error);
+      }
+    } finally {
+      setRefreshingAnalytics(false);
+    }
+  };
+
   const handleResetAnalytics = async () => {
     if (!activeShop) return;
     const res = await resetAnalyticsAction(activeShop.profile.id);
@@ -488,6 +558,7 @@ export function AdminDashboardClient({
                 <DashboardSection
                   profile={activeShop.profile}
                   shops={shops.map((s) => s.profile)}
+                  clicksByShop={clicksByShop}
                   isPlatformOwner={isPlatformOwner}
                   onSelectShop={(id) => {
                     setSelectedShopId(id);
@@ -497,6 +568,11 @@ export function AdminDashboardClient({
                   onDeleteShop={handleDeleteShop}
                   links={activeShop.links}
                   analytics={activeShop.analytics}
+                  analyticsError={analyticsError}
+                  onRefreshAnalytics={() =>
+                    handleRefreshAnalytics(activeShop.profile.id)
+                  }
+                  refreshingAnalytics={refreshingAnalytics}
                   onNavigate={setActiveTab}
                   onOpenNewLink={handleOpenAddModal}
                 />

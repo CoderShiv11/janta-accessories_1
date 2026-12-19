@@ -40,15 +40,17 @@ export async function updateSession(request: NextRequest) {
 
   const cfg = getSupabasePublicConfig();
   const pathname = request.nextUrl.pathname;
-  const isProtectedAdminRoute =
-    pathname.startsWith("/admin") && !PUBLIC_ADMIN_AUTH_ROUTES.has(pathname);
 
-  if (pathname.startsWith("/admin")) {
-    supabaseResponse.headers.set(
-      "Cache-Control",
-      "private, no-cache, no-store, must-revalidate, max-age=0"
-    );
+  if (!pathname.startsWith("/admin")) {
+    return supabaseResponse;
   }
+
+  const isProtectedAdminRoute = !PUBLIC_ADMIN_AUTH_ROUTES.has(pathname);
+
+  supabaseResponse.headers.set(
+    "Cache-Control",
+    "private, no-cache, no-store, must-revalidate, max-age=0"
+  );
 
   if (!cfg) {
     if (isProtectedAdminRoute) {
@@ -104,7 +106,7 @@ export async function updateSession(request: NextRequest) {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (!adminErr && !adminRow) {
+    if (!adminErr && !adminRow && user.email_confirmed_at) {
       const { data: claimed, error: claimErr } = await supabase.rpc(
         "claim_shop_admin_access"
       );

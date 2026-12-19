@@ -4,7 +4,13 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { getSupabasePublicConfig } from "@/utils/supabase/config";
 
 function sanitizeNextPath(rawNext: string | null): string {
-  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+  if (
+    !rawNext ||
+    !rawNext.startsWith("/") ||
+    rawNext.startsWith("//") ||
+    rawNext.includes("\\") ||
+    /[\u0000-\u001f]/.test(rawNext)
+  ) {
     return "/admin";
   }
   return rawNext;
